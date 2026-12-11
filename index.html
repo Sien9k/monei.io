@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dompt — Kelola Budget, Pemasukan & Dompet</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/jpeg" href="logo-baru.jpg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- TOAST & DIALOG -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <div id="customDialogBackdrop" class="glass-dialog-backdrop">
+        <div class="glass-dialog-card">
+            <div id="customDialogTitle" style="font-weight:800; font-size:1rem; margin-bottom:6px;">Konfirmasi</div>
+            <div id="customDialogMessage" style="font-size:0.8125rem; color:var(--text-secondary); line-height:1.45; margin-bottom:14px; white-space:pre-line;"></div>
+            <div id="customDialogInputWrap" style="display:none; margin-bottom:14px;">
+                <input type="text" id="customDialogInput" class="input-clean" placeholder="">
+            </div>
+            <div class="grid-2">
+                <button type="button" id="customDialogCancel" class="btn-ghost">Batal</button>
+                <button type="button" id="customDialogOk" class="btn-primary">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL BOTTOM-SHEET: CATAT TRANSAKSI (KELUAR / MASUK) -->
+    <div id="modalCatatTransaksi" class="jago-modal-backdrop">
+        <div class="jago-modal-sheet">
+            <div class="section-title">
+                <span>Catat Transaksi</span>
+                <button type="button" id="btnTutupCatat" class="btn-ghost">Tutup</button>
+            </div>
+
+            <div class="sub-switch" style="margin-bottom:14px;">
+                <button type="button" id="tabCatatKeluar" class="sub-switch-btn active">Uang Keluar</button>
+                <button type="button" id="tabCatatMasuk" class="sub-switch-btn">Uang Masuk</button>
+            </div>
+
+            <!-- PANEL UANG KELUAR -->
+            <form id="formTransaksi">
+                <div class="field">
+                    <label for="nominal">Nominal Keluar (bisa hitung: 15k+10k)</label>
+                    <input type="text" id="nominal" class="input-clean input-nominal calc-input" inputmode="decimal" placeholder="0" required>
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="kategori">Kategori Budget</label>
+                        <select id="kategori" class="input-clean" required></select>
+                    </div>
+                    <div class="field">
+                        <label for="tanggal">Tanggal</label>
+                        <input type="date" id="tanggal" class="input-clean" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="dompetTransaksi">Potong Saldo Dompet (Opsional)</label>
+                    <select id="dompetTransaksi" class="input-clean">
+                        <option value="">-- Tidak memotong dompet --</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="catatan">Catatan</label>
+                    <input type="text" id="catatan" class="input-clean" placeholder="Contoh: Makan siang, bensin...">
+                </div>
+                <button type="submit" id="btnSubmitExpense" class="btn-primary">
+                    <i class="fa-solid fa-check"></i> Simpan Pengeluaran
+                </button>
+            </form>
+
+            <!-- PANEL UANG MASUK -->
+            <form id="formPemasukan" style="display:none;">
+                <div class="field">
+                    <label for="incomeNominal">Nominal Masuk (bisa hitung: 500k+250k)</label>
+                    <input type="text" id="incomeNominal" class="input-clean input-nominal calc-input" inputmode="decimal" placeholder="0" required>
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="incomePocketSelect">Pos Pemasukan</label>
+                        <select id="incomePocketSelect" class="input-clean" required>
+                            <option value="">-- Pilih Pos --</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="incomeTanggal">Tanggal</label>
+                        <input type="date" id="incomeTanggal" class="input-clean" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="incomeDompetSelect">Masukkan ke Dompet (Opsional)</label>
+                    <select id="incomeDompetSelect" class="input-clean">
+                        <option value="">-- Tidak menambah dompet --</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="incomeCatatan">Catatan / Sumber Dana</label>
+                    <input type="text" id="incomeCatatan" class="input-clean" placeholder="Contoh: Gaji bulanan, bonus, freelance...">
+                </div>
+                <button type="submit" id="btnSubmitIncome" class="btn-primary">
+                    <i class="fa-solid fa-check"></i> Simpan Pemasukan
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDIT PENGELUARAN -->
+    <div id="modalEditTransaksi" class="jago-modal-backdrop">
+        <div class="jago-modal-sheet">
+            <div class="section-title">
+                <span>Edit Pengeluaran</span>
+                <button type="button" id="btnBatalEditTx" class="btn-ghost">Tutup</button>
+            </div>
+            <form id="formEditTransaksi">
+                <input type="hidden" id="editTxId">
+                <div class="field">
+                    <label for="editTxNominal">Nominal (Rp)</label>
+                    <input type="text" id="editTxNominal" class="input-clean input-nominal calc-input" inputmode="decimal" required>
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="editTxKategori">Kategori</label>
+                        <select id="editTxKategori" class="input-clean" required></select>
+                    </div>
+                    <div class="field">
+                        <label for="editTxTanggal">Tanggal</label>
+                        <input type="date" id="editTxTanggal" class="input-clean" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="editTxDompet">Dompet Sumber</label>
+                    <select id="editTxDompet" class="input-clean">
+                        <option value="">-- Tidak memotong dompet --</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="editTxCatatan">Catatan</label>
+                    <input type="text" id="editTxCatatan" class="input-clean" placeholder="Keterangan pengeluaran...">
+                </div>
+                <button type="submit" id="btnSubmitEditTx" class="btn-primary">Simpan Perubahan</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDIT PEMASUKAN -->
+    <div id="modalEditPemasukan" class="jago-modal-backdrop">
+        <div class="jago-modal-sheet">
+            <div class="section-title">
+                <span>Edit Pemasukan</span>
+                <button type="button" id="btnBatalEditIncome" class="btn-ghost">Tutup</button>
+            </div>
+            <form id="formEditPemasukan">
+                <input type="hidden" id="editIncomeId">
+                <div class="field">
+                    <label for="editIncomeNominal">Nominal (Rp)</label>
+                    <input type="text" id="editIncomeNominal" class="input-clean input-nominal calc-input" inputmode="decimal" required>
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="editIncomePocket">Pos Pemasukan</label>
+                        <select id="editIncomePocket" class="input-clean" required></select>
+                    </div>
+                    <div class="field">
+                        <label for="editIncomeTanggal">Tanggal</label>
+                        <input type="date" id="editIncomeTanggal" class="input-clean" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="editIncomeDompet">Dompet Tujuan</label>
+                    <select id="editIncomeDompet" class="input-clean">
+                        <option value="">-- Tidak menambah dompet --</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="editIncomeCatatan">Catatan</label>
+                    <input type="text" id="editIncomeCatatan" class="input-clean" placeholder="Keterangan pemasukan...">
+                </div>
+                <button type="submit" id="btnSubmitEditIncome" class="btn-primary">Simpan Perubahan</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- HALAMAN LOGIN / DAFTAR -->
+    <section id="section-login" class="active">
+        <div class="auth-brand">
+            <div class="auth-logo"><i class="fa-solid fa-wallet"></i></div>
+            <h2 style="font-size:1.375rem; font-weight:800;">Dom<span style="color:var(--accent-indigo);">pt</span></h2>
+            <p style="font-size:0.8125rem; color:var(--text-secondary); margin-top:4px;">Tenang kelola budget, pemasukan & dompet</p>
+        </div>
+
+        <div class="auth-tabs">
+            <button type="button" id="tabAuthLogin" class="auth-tab-btn active">Masuk</button>
+            <button type="button" id="tabAuthRegister" class="auth-tab-btn">Daftar Baru</button>
+        </div>
+
+        <div id="auth-status-box" class="auth-status-box"></div>
+
+        <div class="field">
+            <label for="login-email">Alamat Email</label>
+            <input type="email" id="login-email" name="dompt_user_email" class="input-clean" placeholder="nama@email.com" autocomplete="off" autocapitalize="none" spellcheck="false">
+        </div>
+
+        <div class="field" id="group-login-password">
+            <label for="login-password">Password</label>
+            <div style="position:relative;">
+                <input type="password" id="login-password" name="dompt_user_password" class="input-clean" placeholder="Minimal 6 karakter" autocomplete="new-password" style="padding-right:48px;">
+                <button type="button" id="btnTogglePassword" style="position:absolute; right:4px; top:50%; transform:translateY(-50%); width:44px; height:44px; border:none; background:transparent; color:var(--text-secondary); cursor:pointer;">
+                    <i id="pass-eye-icon" class="fa-solid fa-eye"></i>
+                </button>
+            </div>
+        </div>
+
+        <button type="button" id="btnAuthSubmit" class="btn-primary" style="margin-top:4px;">Masuk</button>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;">
+            <button type="button" id="btnForgotPassword" class="btn-ghost" style="border:none; background:transparent; color:var(--accent-indigo); padding:0;">
+                Lupa Password?
+            </button>
+            <button type="button" id="btnResendVerif" class="btn-ghost">
+                Kirim Ulang Verifikasi
+            </button>
+        </div>
+    </section>
+
+    <!-- APLIKASI UTAMA -->
+    <div id="main-app-wrapper">
+        <header class="app-header">
+            <div class="user-greeting">
+                <div id="user-avatar-initials" class="avatar-circle">DM</div>
+                <div>
+                    <div class="brand-wordmark">
+                        <span>Dom<span class="brand-wordmark-accent">pt</span></span>
+                        <span class="brand-wordmark-dot"></span>
+                    </div>
+                    <div class="user-sub-greeting">Halo, <strong id="user-display">Pengguna</strong></div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" id="btnToggleTheme" class="btn-ghost" title="Ganti Tema Terang/Gelap" style="width:44px; padding:0;">
+                    <i id="themeIcon" class="fa-solid fa-moon"></i>
+                </button>
+                <button type="button" id="btnHeaderPocket" class="btn-ghost" style="color:var(--accent-indigo);">
+                    <i class="fa-solid fa-wallet"></i> Dompet
+                </button>
+            </div>
+        </header>
+
+        <!-- KARTU RINGKASAN SALDO BUDGET & TOTAL DOMPET -->
+        <div id="home-hero-card" class="hero-card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:0.75rem; font-weight:700; color:var(--text-secondary);">Sisa Budget Aktif</span>
+                <button type="button" id="btnToggleBalance" class="btn-ghost" style="width:44px; padding:0;" title="Sembunyikan/Tampilkan Saldo">
+                    <i id="eye-icon" class="fa-solid fa-eye-slash"></i>
+                </button>
+            </div>
+            <div id="total-balance" class="hidden-amount" style="font-size:1.75rem; font-weight:800; margin-top:2px; font-variant-numeric:tabular-nums;">Rp 0</div>
+            <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-secondary); margin-top:8px;">
+                <span id="total-modal-info">Budget Aktif: Rp 0</span>
+                <span id="total-persen-info" style="font-weight:700;">0%</span>
+            </div>
+            <div class="progress-track">
+                <div id="total-progress-fill" class="progress-fill"></div>
+            </div>
+            <div id="period-info" style="font-size:0.75rem; color:var(--text-secondary);">Terpakai: Rp 0 | Hari Ini: Rp 0</div>
+            <div id="heroAssetStrip" class="hero-asset-strip">
+                <span style="color:var(--text-secondary); font-weight:600;"><i class="fa-solid fa-wallet" style="color:var(--accent-indigo); margin-right:4px;"></i> Total Saldo Dompet</span>
+                <strong id="hero-total-asset" class="hidden-amount" style="color:var(--accent-indigo); font-variant-numeric:tabular-nums;">Rp 0 &rarr;</strong>
+            </div>
+        </div>
+
+        <!-- 1. TAB BERANDA -->
+        <section id="section-input" class="app-section active">
+            <div class="card-box">
+                <div class="section-title">
+                    <span>Ringkasan Bulan Ini</span>
+                    <span id="kpiHealthBadge" style="background:var(--semantic-green-soft); color:var(--semantic-green); padding:4px 10px; border-radius:99px; font-size:0.75rem; font-weight:700;">Aman</span>
+                </div>
+                <div class="kpi-grid-3">
+                    <div class="kpi-tile">
+                        <span class="kpi-tile-label">Keluar/Hr</span>
+                        <span id="kpiAvgDaily" class="kpi-tile-val">Rp 0</span>
+                        <span class="kpi-tile-sub">Rata-rata</span>
+                    </div>
+                    <div class="kpi-tile">
+                        <span class="kpi-tile-label">Batas Aman/Hr</span>
+                        <span id="kpiSafeDaily" class="kpi-tile-val" style="color:var(--accent-indigo);">Rp 0</span>
+                        <span id="kpiDaysLeftSub" class="kpi-tile-sub">Sisa periode</span>
+                    </div>
+                    <div class="kpi-tile">
+                        <span class="kpi-tile-label">Rasio Sisa</span>
+                        <span id="kpiSavingRate" class="kpi-tile-val" style="color:var(--semantic-green);">0%</span>
+                        <span class="kpi-tile-sub">Bulan ini</span>
+                    </div>
+                </div>
+                <div class="kpi-chart-divider">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-size:0.75rem; font-weight:700; color:var(--text-secondary);">Tren Pengeluaran 7 Hari</span>
+                        <span id="kpi7DaysTotal" style="font-size:0.75rem; font-weight:700; color:var(--accent-indigo);">7 Hr: Rp 0</span>
+                    </div>
+                    <div class="kpi-bar-wrap">
+                        <canvas id="chartKpiBarCanvas"></canvas>
+                    </div>
+                    <div id="kpi7DaysSummary" class="kpi-trend-summary">
+                        Hari ini Rp 0 · Kemarin Rp 0 · Rata-rata Rp 0/hari
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-box">
+                <div class="section-title">
+                    <span>Pengeluaran per Kategori</span>
+                    <span style="font-size:0.75rem; color:var(--text-secondary);">Bulan Ini</span>
+                </div>
+                <div id="chartKategoriWrap" class="chart-wrap"><canvas id="chartKategoriCanvas"></canvas></div>
+                <p id="chartKategoriEmpty" style="display:none; font-size:0.8125rem; color:var(--text-secondary); text-align:center; padding:12px 0;">Belum ada data pengeluaran bulan ini.</p>
+            </div>
+
+            <div class="card-box">
+                <div class="section-title">
+                    <span>Transaksi Hari Ini</span>
+                    <button type="button" id="btnShortcutRiwayat" class="btn-ghost">Lihat Semua</button>
+                </div>
+                <div id="miniListHariIni">
+                    <p style="font-size:0.8125rem; color:var(--text-secondary); text-align:center;">Memuat...</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. TAB BUDGET & DOMPET -->
+        <section id="section-budget" class="app-section">
+            <div class="sub-switch">
+                <button type="button" id="subBtnBudget" class="sub-switch-btn active">Budget</button>
+                <button type="button" id="subBtnAset" class="sub-switch-btn">Dompet</button>
+            </div>
+
+            <!-- SUB-PANEL BUDGET -->
+            <div id="subpanel-budget" style="display:flex; flex-direction:column; gap:14px;">
+                <div class="pocket-section-header">
+                    <strong style="font-size:0.9375rem;">Daftar Budget</strong>
+                    <div style="min-width:170px;">
+                        <select id="filterBudgetKategori" class="input-clean" data-compact="true" data-align="right">
+                            <option value="">Semua Kategori</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="listBudgetAktif" class="pocket-grid"></div>
+
+                <details class="clean-accordion">
+                    <summary>
+                        <span><i class="fa-solid fa-bullseye" style="color:var(--accent-indigo); margin-right:6px;"></i> Buat Target Budget Baru</span>
+                        <i class="fa-solid fa-chevron-down" style="color:var(--text-secondary);"></i>
+                    </summary>
+                    <div class="accordion-content">
+                        <form id="formBudget">
+                            <div class="field">
+                                <label for="budgetKategori">Kategori Budget</label>
+                                <select id="budgetKategori" class="input-clean" required></select>
+                            </div>
+                            <div class="field">
+                                <label for="budgetSourceIncomePocket">Potong dari Pos Pemasukan (Opsional)</label>
+                                <select id="budgetSourceIncomePocket" class="input-clean">
+                                    <option value="">-- Tanpa potong pos pemasukan --</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="budgetAmount">Nominal Budget (Rp)</label>
+                                <input type="text" id="budgetAmount" class="input-clean calc-input" inputmode="decimal" placeholder="500.000" required>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                                <span style="font-size:0.75rem; font-weight:700; color:var(--text-secondary);">Periode Budget</span>
+                                <button type="button" id="btnPresetBudgetBulanIni" class="btn-ghost" style="color:var(--accent-indigo);">
+                                    <i class="fa-solid fa-calendar-check"></i> Bulan Ini
+                                </button>
+                            </div>
+                            <div class="grid-2">
+                                <div class="field">
+                                    <label for="startDate">Mulai</label>
+                                    <input type="date" id="startDate" class="input-clean" required>
+                                </div>
+                                <div class="field">
+                                    <label for="endDate">Selesai</label>
+                                    <input type="date" id="endDate" class="input-clean" required>
+                                </div>
+                            </div>
+                            <button type="submit" id="btnSubmitBudget" class="btn-primary">Simpan Target Budget</button>
+                        </form>
+                    </div>
+                </details>
+
+                <details class="clean-accordion">
+                    <summary>
+                        <span><i class="fa-solid fa-tags" style="color:var(--accent-indigo); margin-right:6px;"></i> Kelola Kategori Budget</span>
+                        <i class="fa-solid fa-chevron-down" style="color:var(--text-secondary);"></i>
+                    </summary>
+                    <div class="accordion-content">
+                        <form id="formTambahKategori" style="display:flex; gap:8px; margin-bottom:12px;">
+                            <input type="text" id="namaKategoriBaru" class="input-clean" placeholder="Nama kategori baru..." required>
+                            <button type="submit" id="btnSubmitKategori" class="btn-primary" style="width:auto; padding:0 16px;">Tambah</button>
+                        </form>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <div style="flex:1; min-width:0;">
+                                <select id="hapusKategoriPilihan" class="input-clean"></select>
+                            </div>
+                            <button type="button" id="btnHapusKategori" class="btn-ghost btn-danger-soft" style="white-space:nowrap; padding:0 16px;">Hapus</button>
+                        </div>
+                    </div>
+                </details>
+
+                <!-- POS PEMASUKAN & RIWAYAT ALOKASI -->
+                <div id="income-module-container" style="display:flex; flex-direction:column; gap:14px;"></div>
+            </div>
+
+            <!-- SUB-PANEL DOMPET -->
+            <div id="subpanel-aset" style="display:none; flex-direction:column; gap:14px;">
+                <div class="asset-filter-row" id="assetFilterChips">
+                    <button type="button" class="pill-btn active" data-filter="Semua">Semua</button>
+                    <button type="button" class="pill-btn" data-filter="Bank">Bank</button>
+                    <button type="button" class="pill-btn" data-filter="E-Wallet">E-Wallet</button>
+                    <button type="button" class="pill-btn" data-filter="Tunai">Tunai</button>
+                    <button type="button" class="pill-btn" data-filter="Emas / Investasi">Investasi</button>
+                </div>
+
+                <div class="asset-summary-card">
+                    <div class="asset-summary-top">
+                        <div>
+                            <div class="asset-summary-label">Total Saldo Dompet</div>
+                            <div class="asset-summary-value-row">
+                                <strong id="totalSaldoAsetDisplay" class="asset-summary-total hidden-amount">Rp 0</strong>
+                                <span id="totalCountAsetBadge" class="asset-count-pill">0 Dompet</span>
+                            </div>
+                        </div>
+                        <button type="button" id="btnToggleAssetEye" class="jago-eye-btn" title="Sembunyikan/Tampilkan Saldo">
+                            <i id="assetEyeIcon" class="fa-solid fa-eye-slash"></i>
+                        </button>
+                    </div>
+                    <div id="assetAllocationBar" class="asset-stacked-bar"></div>
+                    <div id="assetAllocationLegend" class="asset-legend-row"></div>
+                </div>
+
+                <div id="listAsetContainer" class="asset-groups-wrapper"></div>
+
+                <!-- TRANSFER ANTAR-DOMPET -->
+                <details class="clean-accordion" id="accordionTransferAset">
+                    <summary>
+                        <span><i class="fa-solid fa-arrow-right-arrow-left" style="color:var(--accent-indigo); margin-right:6px;"></i> Transfer Antar-Dompet</span>
+                        <i class="fa-solid fa-chevron-down" style="color:var(--text-secondary);"></i>
+                    </summary>
+                    <div class="accordion-content">
+                        <form id="formTransferAset">
+                            <div class="grid-2">
+                                <div class="field">
+                                    <label for="transferFromAsset">Dari Dompet Asal</label>
+                                    <select id="transferFromAsset" class="input-clean" required>
+                                        <option value="">-- Pilih Dompet Asal --</option>
+                                    </select>
+                                </div>
+                                <div class="field">
+                                    <label for="transferToAsset">Ke Dompet Tujuan</label>
+                                    <select id="transferToAsset" class="input-clean" required>
+                                        <option value="">-- Pilih Dompet Tujuan --</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:var(--text-secondary); margin:0 0 12px;">
+                                <span id="transferSourceBalanceHint">Saldo tersedia: Rp 0</span>
+                                <button type="button" id="btnSwapTransferAssets" class="btn-ghost">
+                                    <i class="fa-solid fa-repeat"></i> Tukar Posisi
+                                </button>
+                            </div>
+                            <div class="grid-2">
+                                <div class="field">
+                                    <label for="transferAmount">Nominal Transfer (Rp)</label>
+                                    <input type="text" id="transferAmount" class="input-clean calc-input" inputmode="decimal" placeholder="0" required>
+                                </div>
+                                <div class="field">
+                                    <label for="transferDate">Tanggal Mutasi</label>
+                                    <input type="date" id="transferDate" class="input-clean" required>
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label for="transferNotes">Catatan Mutasi (Opsional)</label>
+                                <input type="text" id="transferNotes" class="input-clean" placeholder="Contoh: Top up GoPay, tarik tunai ATM...">
+                            </div>
+                            <button type="submit" id="btnSubmitTransferAset" class="btn-primary">
+                                <i class="fa-solid fa-paper-plane"></i> Proses Transfer Saldo
+                            </button>
+                        </form>
+                    </div>
+                </details>
+
+                <!-- RIWAYAT MUTASI TRANSFER -->
+                <details class="clean-accordion" id="accordionRiwayatTransfer">
+                    <summary>
+                        <span><i class="fa-solid fa-clock-rotate-left" style="color:var(--accent-indigo); margin-right:6px;"></i> Riwayat Mutasi Transfer <span id="badgeCountTransfer" style="font-size:0.75rem; color:var(--text-secondary); font-weight:600;">(0)</span></span>
+                        <i class="fa-solid fa-chevron-down" style="color:var(--text-secondary);"></i>
+                    </summary>
+                    <div class="accordion-content">
+                        <div id="listRiwayatTransferContainer" style="display:flex; flex-direction:column; gap:8px;">
+                            <p style="font-size:0.75rem; color:var(--text-secondary); text-align:center; padding:8px 0;">Belum ada riwayat mutasi transfer.</p>
+                        </div>
+                    </div>
+                </details>
+
+                <!-- FORM TAMBAH DOMPET BARU -->
+                <details class="clean-accordion">
+                    <summary>
+                        <span><i class="fa-solid fa-plus" style="color:var(--accent-indigo); margin-right:6px;"></i> Tambah Dompet Baru</span>
+                        <i class="fa-solid fa-chevron-down" style="color:var(--text-secondary);"></i>
+                    </summary>
+                    <div class="accordion-content">
+                        <form id="formTambahAset">
+                            <div class="field">
+                                <label for="assetName">Nama Dompet / Akun</label>
+                                <input type="text" id="assetName" class="input-clean" placeholder="Contoh: BCA, GoPay, Bibit, Emas Antam" required>
+                            </div>
+                            <div class="grid-2">
+                                <div class="field">
+                                    <label for="assetType">Jenis Dompet</label>
+                                    <select id="assetType" class="input-clean">
+                                        <option value="Bank">Bank</option>
+                                        <option value="E-Wallet">E-Wallet</option>
+                                        <option value="Tunai">Tunai</option>
+                                        <option value="Emas / Investasi">Emas / Investasi</option>
+                                    </select>
+                                </div>
+                                <div class="field" id="groupAssetStandardBalance">
+                                    <label for="assetBalance">Saldo Awal (Rp)</label>
+                                    <input type="text" id="assetBalance" class="input-clean calc-input" inputmode="decimal" placeholder="0">
+                                </div>
+                                <div class="field" id="groupAssetGramMode" style="display:none;">
+                                    <label for="assetIsGramasi">Satuan Aset</label>
+                                    <select id="assetIsGramasi" class="input-clean">
+                                        <option value="gram">Gramasi (gr)</option>
+                                        <option value="rupiah">Nominal Rupiah (Rp)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- INPUT KHUSUS GRAMASI EMAS -->
+                            <div id="panelInputGramasi" style="display:none; background:var(--surface-muted); padding:12px; border-radius:14px; margin-bottom:12px;">
+                                <div class="grid-2">
+                                    <div class="field" style="margin-bottom:8px;">
+                                        <label for="assetGrams">Berat Emas (gram)</label>
+                                        <input type="text" id="assetGrams" class="input-clean calc-input" inputmode="decimal" placeholder="Contoh: 5,25">
+                                    </div>
+                                    <div class="field" style="margin-bottom:8px;">
+                                        <label for="assetGoldPrice">Harga/gr Saat Ini (Rp)</label>
+                                        <input type="text" id="assetGoldPrice" class="input-clean calc-input" inputmode="decimal" placeholder="Contoh: 1.550.000">
+                                    </div>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.78rem;">
+                                    <span style="color:var(--text-secondary); font-weight:600;">Estimasi Nilai Akhir Dompet:</span>
+                                    <strong id="previewGoldTotalRp" style="color:var(--semantic-green); font-size:0.88rem;">Rp 0</strong>
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label for="assetNotes">Catatan (Opsional)</label>
+                                <input type="text" id="assetNotes" class="input-clean" placeholder="Misal: Tabungan darurat, Antam 24K...">
+                            </div>
+                            <button type="submit" id="btnSubmitAsset" class="btn-primary">
+                                <i class="fa-solid fa-plus"></i> Simpan Dompet
+                            </button>
+                        </form>
+                    </div>
+                </details>
+            </div>
+        </section>
+
+        <!-- 3. TAB RIWAYAT TRANSAKSI (KELUAR & MASUK) -->
+        <section id="section-riwayat" class="app-section">
+            <div class="card-box">
+                <div class="section-title">
+                    <span id="judulRiwayat">Riwayat Transaksi</span>
+                </div>
+                <div class="sub-switch" style="margin-bottom:12px;">
+                    <button type="button" id="tabRiwayatKeluar" class="sub-switch-btn active">Uang Keluar</button>
+                    <button type="button" id="tabRiwayatMasuk" class="sub-switch-btn">Uang Masuk</button>
+                </div>
+
+                <div id="panelRiwayatKeluar">
+                    <div style="display:flex; gap:6px; overflow-x:auto; padding-bottom:10px;">
+                        <button type="button" id="btnPresetHariIni" class="pill-btn active">Hari Ini</button>
+                        <button type="button" id="btnPreset7Hari" class="pill-btn">7 Hari</button>
+                        <button type="button" id="btnPresetBulanIni" class="pill-btn">Bulan Ini</button>
+                        <button type="button" id="btnPresetBulanLalu" class="pill-btn">Bulan Lalu</button>
+                    </div>
+                    <div class="grid-2" style="margin-bottom:10px;">
+                        <input type="date" id="filterTanggalMulai" class="input-clean">
+                        <input type="date" id="filterTanggalAkhir" class="input-clean">
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-secondary); padding-bottom:8px; border-bottom:1px solid var(--border-subtle);">
+                        <span id="infoJumlahTransaksi">0 transaksi</span>
+                        <strong id="infoTotalRiwayat" style="color:var(--text-primary);">Total: Rp 0</strong>
+                    </div>
+                    <div id="listRiwayatContainer" style="margin-top:6px;"></div>
+                </div>
+
+                <div id="panelRiwayatMasuk" style="display:none;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-secondary); padding-bottom:8px; border-bottom:1px solid var(--border-subtle);">
+                        <span id="infoJumlahPemasukan">0 catatan</span>
+                        <strong id="infoTotalPemasukan" style="color:var(--semantic-green);">Total: Rp 0</strong>
+                    </div>
+                    <div id="listRiwayatPemasukan" style="margin-top:6px;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. TAB AKUN & LAPORAN -->
+        <section id="section-profil" class="app-section">
+            <div class="card-box" style="text-align:center;">
+                <div id="profile-avatar-lg" class="avatar-circle" style="width:56px; height:56px; font-size:1.125rem; margin:0 auto 10px;">DM</div>
+                <div id="profile-name-display" style="font-weight:800; font-size:1rem;">Pengguna</div>
+                <div id="profile-email-display" style="font-size:0.8125rem; color:var(--text-secondary); margin-top:2px;">user@email.com</div>
+            </div>
+
+            <div class="card-box">
+                <div class="section-title"><span>Analisis & Ekspor Laporan</span></div>
+                <div class="field">
+                    <label for="laporanKategori">Pilih Cakupan Budget</label>
+                    <select id="laporanKategori" class="input-clean"></select>
+                </div>
+                <div id="tampilanBudget" style="background:var(--surface-muted); border-radius:14px; padding:14px; margin-bottom:14px; font-size:0.8125rem;"></div>
+
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="pdfStartDate">Dari Tanggal</label>
+                        <input type="date" id="pdfStartDate" class="input-clean">
+                    </div>
+                    <div class="field">
+                        <label for="pdfEndDate">Sampai Tanggal</label>
+                        <input type="date" id="pdfEndDate" class="input-clean">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <button type="button" id="btnDownloadPDF" class="btn-primary">
+                        <i class="fa-solid fa-file-pdf"></i> Unduh PDF
+                    </button>
+                    <button type="button" id="btnDownloadExcel" class="btn-ghost">
+                        <i class="fa-solid fa-file-excel"></i> Unduh Excel
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-box">
+                <div class="section-title"><span>Manajemen Data</span></div>
+                <div class="field">
+                    <label for="resetBudgetKategori">Reset Target Budget per Kategori</label>
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <div style="flex:1; min-width:0;">
+                            <select id="resetBudgetKategori" class="input-clean"></select>
+                        </div>
+                        <button type="button" id="btnResetBudget" class="btn-ghost btn-danger-soft" style="padding:0 16px;">Reset</button>
+                    </div>
+                </div>
+
+                <div class="field" style="margin-top:14px;">
+                    <label>Hapus Riwayat Transaksi Masal</label>
+                    <div class="grid-2" style="margin-bottom:8px;">
+                        <input type="date" id="hapusMasalMulai" class="input-clean">
+                        <input type="date" id="hapusMasalAkhir" class="input-clean">
+                    </div>
+                    <button type="button" id="btnHapusMasal" class="btn-ghost btn-danger-soft" style="width:100%;">Hapus Transaksi di Rentang Ini</button>
+                </div>
+            </div>
+
+            <button type="button" id="btnLogout" class="btn-ghost btn-danger-soft" style="width:100%;">
+                <i class="fa-solid fa-right-from-bracket"></i> Keluar Akun
+            </button>
+        </section>
+    </div>
+
+    <!-- BOTTOM NAVIGATION (4 TAB + TOMBOL CATAT) -->
+    <nav id="bottom-nav" class="bottom-nav">
+        <button type="button" class="nav-item active" data-tab="input">
+            <i class="fa-solid fa-house"></i>
+            <span>Beranda</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="budget">
+            <i class="fa-solid fa-wallet"></i>
+            <span>Budget</span>
+        </button>
+        <button type="button" id="btnNavCatat" class="nav-fab-btn">
+            <i class="fa-solid fa-plus"></i>
+            <span>Catat</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="riwayat" data-shortcut="hari-ini">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            <span>Riwayat</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="profil">
+            <i class="fa-solid fa-user"></i>
+            <span>Akun</span>
+        </button>
+    </nav>
+
+    <!-- Library Eksternal -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <!-- Modul Aplikasi Terpisah -->
+    <script src="assets.js"></script>
+    <script src="income.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

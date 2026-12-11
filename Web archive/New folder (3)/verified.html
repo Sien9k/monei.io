@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verifikasi Email — Dompt</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        body {
+            background: #F6F5F2;
+            color: #1B1A17;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .card {
+            width: 100%;
+            max-width: 400px;
+            background: #FFFFFF;
+            border: 1px solid #E3E0D8;
+            border-radius: 20px;
+            padding: 32px 24px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(27, 26, 23, 0.04);
+        }
+        .badge {
+            width: 64px;
+            height: 64px;
+            border-radius: 18px;
+            background: #ECEAFB;
+            color: #4338CA;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.75rem;
+            margin-bottom: 16px;
+        }
+        .badge.success { background: #E6F4ED; color: #137A4B; }
+        .badge.error { background: #FEECEB; color: #B42318; }
+        h1 {
+            font-size: 1.3rem;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+        p {
+            font-size: 0.875rem;
+            color: #5E5B54;
+            line-height: 1.5;
+            margin-bottom: 22px;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            min-height: 46px;
+            padding: 12px 18px;
+            border-radius: 12px;
+            background: #4338CA;
+            color: #FFFFFF;
+            font-size: 0.875rem;
+            font-weight: 700;
+            text-decoration: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div id="verifBadge" class="badge"><i id="verifIcon" class="fa-solid fa-spinner fa-spin"></i></div>
+        <h1 id="verifTitle">Memverifikasi Email...</h1>
+        <p id="verifDesc">Mohon tunggu sebentar, kami sedang memvalidasi tautan verifikasi akun Dompt Anda.</p>
+        <a href="index.html" class="btn">
+            <i class="fa-solid fa-arrow-right-to-bracket"></i> Buka Aplikasi Dompt
+        </a>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        (async function verifySupabaseEmail() {
+            const badge = document.getElementById('verifBadge');
+            const icon = document.getElementById('verifIcon');
+            const title = document.getElementById('verifTitle');
+            const desc = document.getElementById('verifDesc');
+
+            const supabaseUrl = 'https://vegzeednaelfozoawsmu.supabase.co';
+            const supabaseKey = 'sb_publishable_g8_gHP4xhxALN9yKUosYwQ_jYbis5S7';
+
+            if (!window.supabase) {
+                badge.className = 'badge error';
+                icon.className = 'fa-solid fa-circle-exclamation';
+                title.textContent = 'Gagal Memuat Layanan';
+                desc.textContent = 'Pastikan koneksi internet aktif lalu muat ulang halaman ini.';
+                return;
+            }
+
+            const client = window.supabase.createClient(supabaseUrl, supabaseKey);
+            const params = new URLSearchParams(window.location.search);
+            const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+            const errorDesc = params.get('error_description') || hashParams.get('error_description');
+
+            if (errorDesc) {
+                badge.className = 'badge error';
+                icon.className = 'fa-solid fa-circle-xmark';
+                title.textContent = 'Tautan Tidak Valid';
+                desc.textContent = decodeURIComponent(errorDesc.replace(/\+/g, ' '));
+                return;
+            }
+
+            try {
+                const code = params.get('code');
+                if (code) {
+                    const { error } = await client.auth.exchangeCodeForSession(code);
+                    if (error) throw error;
+                }
+
+                const { data, error } = await client.auth.getSession();
+                if (error) throw error;
+
+                if (data?.session?.user) {
+                    badge.className = 'badge success';
+                    icon.className = 'fa-solid fa-circle-check';
+                    title.textContent = 'Email Berhasil Diverifikasi';
+                    desc.innerHTML = `Akun <strong>${data.session.user.email}</strong> sudah aktif. Anda siap mengelola keuangan Anda di Dompt.`;
+                } else {
+                    badge.className = 'badge error';
+                    icon.className = 'fa-solid fa-triangle-exclamation';
+                    title.textContent = 'Sesi Verifikasi Tidak Ditemukan';
+                    desc.textContent = 'Tautan verifikasi mungkin sudah kedaluwarsa atau sudah pernah digunakan. Silakan masuk atau minta kirim ulang email verifikasi.';
+                }
+            } catch (err) {
+                badge.className = 'badge error';
+                icon.className = 'fa-solid fa-circle-xmark';
+                title.textContent = 'Verifikasi Gagal';
+                desc.textContent = err.message || 'Terjadi kesalahan saat memverifikasi email.';
+            }
+        })();
+    </script>
+</body>
+</html>
