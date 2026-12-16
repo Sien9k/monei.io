@@ -1,20 +1,20 @@
 {
-  "name": "Dompt — Kelola Budget & Dompet",
+  "name": "Dompt — Keuangan & Kantong",
   "short_name": "Dompt",
-  "start_url": "./index.html",
+  "start_url": "index.html",
   "display": "standalone",
-  "background_color": "#F6F5F2",
-  "theme_color": "#4338CA",
+  "background_color": "#F4F6F4",
+  "theme_color": "#47736B",
   "icons": [
     {
-      "src": "logo-baru.jpg",
+      "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/jpeg"
+      "type": "image/png"
     },
     {
-      "src": "logo-baru.jpg",
+      "src": "icon-512.png",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/png"
     }
   ]
 }

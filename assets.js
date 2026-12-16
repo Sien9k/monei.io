@@ -1,788 +1,545 @@
 // ============================================================================
-// DOMPT - ASSETS.JS (GRID DOMPET MENYAMPING, LOGO INSTITUSI & ASET GRAMASI)
+// DOMPT — ASSETS.JS (DOMPET, ASET, BUDGET BERJANGKA, IKON & GAMBAR)
 // ============================================================================
 
 let cachedAssetsList = [];
 let cachedTransfersList = [];
-let activeAssetFilter = 'Semua';
+let cachedFixedAssetsList = [];
+let cachedBudgetTxs = [];
+let activeAssetFilter = 'dompet'; // 'dompet' | 'aset'
 let isAssetBalanceHidden = true;
+let detailTarget = null;          // { type: 'pocket' | 'fixed', id }
+let pendingImage = { pocket: null, fixed: null };
 
-const ASSET_CATEGORY_META = {
-    'Bank': { label: 'Kas & Bank', icon: 'fa-building-columns', accent: '#4338CA' },
-    'E-Wallet': { label: 'E-Wallet', icon: 'fa-qrcode', accent: '#6366F1' },
-    'Tunai': { label: 'Uang Tunai', icon: 'fa-money-bill-wave', accent: '#818CF8' },
-    'Emas / Investasi': { label: 'Investasi & Emas', icon: 'fa-coins', accent: '#9A5B00' },
-    'Tabungan': { label: 'Tabungan', icon: 'fa-piggy-bank', accent: '#4338CA' },
-    'Emas': { label: 'Emas', icon: 'fa-coins', accent: '#9A5B00' }
-};
+function getWibTodayStr() { return getTanggalHariIni(); }
+window.getWibTodayStr = getWibTodayStr;
 
-function detectInstitutionVisual(name = '', type = '') {
-    const n = String(name).toLowerCase();
-    if (n.includes('bca')) return { icon: 'fa-building-columns', color: '#0060AF', bg: 'rgba(0, 96, 175, 0.12)', tag: 'BCA' };
-    if (n.includes('bri')) return { icon: 'fa-building-columns', color: '#00529C', bg: 'rgba(0, 82, 156, 0.12)', tag: 'BRI' };
-    if (n.includes('mandiri')) return { icon: 'fa-building-columns', color: '#003D79', bg: 'rgba(0, 61, 121, 0.12)', tag: 'MDR' };
-    if (n.includes('bni')) return { icon: 'fa-building-columns', color: '#F15A23', bg: 'rgba(241, 90, 35, 0.12)', tag: 'BNI' };
-    if (n.includes('jago')) return { icon: 'fa-bolt', color: '#D97706', bg: 'rgba(217, 119, 6, 0.14)', tag: 'JAGO' };
-    if (n.includes('seabank')) return { icon: 'fa-water', color: '#EA580C', bg: 'rgba(234, 88, 12, 0.12)', tag: 'SEA' };
-    if (n.includes('gopay')) return { icon: 'fa-wallet', color: '#00AED6', bg: 'rgba(0, 174, 214, 0.12)', tag: 'GPY' };
-    if (n.includes('ovo')) return { icon: 'fa-circle-dot', color: '#4C3494', bg: 'rgba(76, 52, 148, 0.12)', tag: 'OVO' };
-    if (n.includes('dana')) return { icon: 'fa-credit-card', color: '#118EEA', bg: 'rgba(17, 142, 234, 0.12)', tag: 'DANA' };
-    if (n.includes('shopee') || n.includes('shoppe')) return { icon: 'fa-bag-shopping', color: '#EE4D2D', bg: 'rgba(238, 77, 45, 0.12)', tag: 'SPY' };
-    if (n.includes('bibit')) return { icon: 'fa-seedling', color: '#137A4B', bg: 'rgba(19, 122, 75, 0.12)', tag: 'BBT' };
-    if (n.includes('emas') || n.includes('antam') || n.includes('ubs') || n.includes('pegadaian') || type === 'Emas / Investasi') {
-        return { icon: 'fa-coins', color: '#9A5B00', bg: '#FDF1DC', tag: 'EMAS' };
-    }
-    if (type === 'Tunai' || n.includes('tunai') || n.includes('cash')) {
-        return { icon: 'fa-money-bill-wave', color: '#137A4B', bg: '#E6F4ED', tag: 'CASH' };
-    }
-    if (type === 'E-Wallet') {
-        return { icon: 'fa-qrcode', color: '#4338CA', bg: '#ECEAFB', tag: 'EW' };
-    }
-    return { icon: 'fa-building-columns', color: '#4338CA', bg: '#ECEAFB', tag: '' };
-}
-
-function safeEscape(str) {
-    if (typeof window.escapeHtml === 'function') return window.escapeHtml(str);
-    return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
-
-function getTodayDateString() {
-    if (typeof window.getTanggalHariIni === 'function') return window.getTanggalHariIni();
-    const d = new Date();
+function fmtTanggal(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-
-function getCategoryMeta(type) {
-    return ASSET_CATEGORY_META[type] || {
-        label: type || 'Lainnya',
-        icon: 'fa-wallet',
-        accent: '#4338CA'
-    };
+function tambahHari(str, n) {
+    const [y, m, d] = str.split('-').map(Number);
+    return fmtTanggal(new Date(y, m - 1, d + n));
 }
-
-function formatSharePercent(amount, total) {
-    if (total <= 0 || amount <= 0) return '0%';
-    const pct = (amount / total) * 100;
-    if (pct < 0.1) return '<0.1%';
-    return `${pct.toFixed(1)}%`;
+// 31 Jan + 1 bulan = 28/29 Feb
+function tambahBulan(str, n) {
+    const [y, m, d] = str.split('-').map(Number);
+    const last = new Date(y, m + n, 0).getDate();
+    return fmtTanggal(new Date(y, m - 1 + n, Math.min(d, last)));
 }
+function selisihHari(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 86400000); }
+function rupiah(n) { return `Rp ${Math.round(n).toLocaleString('id-ID')}`; }
+
+const isAset = (p) => p?.grup === 'aset';
 
 function getEffectiveAssetBalance(asset) {
-    const grams = safeFloat(asset.gold_grams);
-    const price = safeFloat(asset.gold_price_per_gram);
-    if (grams > 0 && price > 0) {
-        return Math.round(grams * price);
-    }
-    return safeFloat(asset.balance);
+    const grams = safeFloat(asset?.gold_grams);
+    const price = safeFloat(asset?.gold_price_per_gram);
+    if (grams > 0 && price > 0) return Math.round(grams * price);
+    return safeFloat(asset?.balance);
 }
 window.getEffectiveAssetBalance = getEffectiveAssetBalance;
 
-function renderAssetSummary(allAssets) {
-    const totalEl = document.getElementById('totalSaldoAsetDisplay');
-    const countEl = document.getElementById('totalCountAsetBadge');
-    const barEl = document.getElementById('assetAllocationBar');
-    const legendEl = document.getElementById('assetAllocationLegend');
+function getCachedPockets() { return cachedAssetsList; }
+window.getCachedPockets = getCachedPockets;
 
-    const totalPositive = allAssets.reduce((sum, a) => sum + Math.max(0, getEffectiveAssetBalance(a)), 0);
-    const netTotal = allAssets.reduce((sum, a) => sum + getEffectiveAssetBalance(a), 0);
+// Budget aktif: hanya dompet, dan hari ini masih di dalam periodenya
+function infoBudget(p, txs) {
+    const amount = safeFloat(p.bud_amount);
+    const today = getTanggalHariIni();
+    const start = String(p.bud_start || '').slice(0, 10);
+    const end = String(p.bud_end || '').slice(0, 10);
+    if (isAset(p) || amount <= 0 || !start || !end || today < start || today > end) return null;
+    const spent = txs
+        .filter(t => String(t.asset_id) === String(p.id))
+        .filter(t => { const d = String(t.transaction_date).slice(0, 10); return d >= start && d <= end; })
+        .reduce((s, t) => s + safeFloat(t.amount), 0);
+    const remaining = Math.max(0, amount - spent);
+    return {
+        amount, spent, remaining, start, end,
+        daysLeft: selisihHari(today, end) + 1,
+        reserved: Math.min(remaining, Math.max(0, getEffectiveAssetBalance(p)))
+    };
+}
+window.infoBudget = infoBudget;
 
-    if (totalEl) {
-        totalEl.textContent = `Rp ${netTotal.toLocaleString('id-ID')}`;
-        totalEl.classList.toggle('hidden-amount', isAssetBalanceHidden);
+function visualHtml(item, fallbackIcon) {
+    const img = String(item.image_url || '');
+    if (img.startsWith('data:image/')) {
+        return `<div class="asset-icon-badge"><img src="${escapeHtml(img)}" alt="" class="asset-img"></div>`;
     }
-    if (countEl) {
-        countEl.textContent = `${allAssets.length} Dompet`;
-    }
-
-    if (!barEl || !legendEl) return;
-
-    if (totalPositive <= 0) {
-        barEl.innerHTML = `<div class="asset-stacked-seg" style="width:100%; background:var(--border-subtle);"></div>`;
-        legendEl.innerHTML = `<span>Belum ada saldo dompet untuk dikalkulasi proporsinya.</span>`;
-        return;
-    }
-
-    const categoryTotals = {};
-    allAssets.forEach(a => {
-        const type = a.asset_type || 'Bank';
-        const val = Math.max(0, getEffectiveAssetBalance(a));
-        if (val > 0) {
-            categoryTotals[type] = (categoryTotals[type] || 0) + val;
-        }
-    });
-
-    const activeSegments = Object.entries(categoryTotals);
-
-    barEl.innerHTML = activeSegments.map(([type, val]) => {
-        const meta = getCategoryMeta(type);
-        const pct = (val / totalPositive) * 100;
-        return `<div class="asset-stacked-seg" style="width:${pct.toFixed(2)}%; background:${meta.accent};" title="${safeEscape(meta.label)}: ${pct.toFixed(1)}%"></div>`;
-    }).join('');
-
-    legendEl.innerHTML = activeSegments.map(([type, val]) => {
-        const meta = getCategoryMeta(type);
-        const pctStr = formatSharePercent(val, totalPositive);
-        return `
-            <span class="asset-legend-item">
-                <span class="asset-legend-dot" style="background:${meta.accent};"></span>
-                <span>${safeEscape(meta.label)} (${pctStr})</span>
-            </span>
-        `;
-    }).join('');
+    return `<div class="asset-icon-badge asset-icon-tint"><i class="fa-solid ${escapeHtml(item.icon || fallbackIcon)}"></i></div>`;
 }
 
-function buildAssetPocketCardHtml(asset, totalPositiveAll) {
-    const grams = safeFloat(asset.gold_grams);
-    const pricePerGram = safeFloat(asset.gold_price_per_gram);
-    const isGramAsset = grams > 0;
-    const bal = getEffectiveAssetBalance(asset);
-    const positiveBal = Math.max(0, bal);
-    const pctNum = totalPositiveAll > 0 ? Math.min(100, (positiveBal / totalPositiveAll) * 100) : 0;
-    const pctText = formatSharePercent(positiveBal, totalPositiveAll);
+// Perkecil gambar jadi 128x128 agar ringan disimpan di database
+function bacaGambar(file) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            const c = document.createElement('canvas');
+            c.width = c.height = 128;
+            const side = Math.min(img.width, img.height);
+            c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128);
+            URL.revokeObjectURL(url);
+            resolve(c.toDataURL('image/png'));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('File bukan gambar yang bisa dibaca.')); };
+        img.src = url;
+    });
+}
+function tampilPreview(key) {
+    const wrap = document.getElementById(`${key}ImagePreviewWrap`);
+    const img = document.getElementById(`${key}ImagePreview`);
+    const src = pendingImage[key];
+    wrap.style.display = src ? 'flex' : 'none';
+    if (src) img.src = src; else img.removeAttribute('src');
+}
 
-    const blurCls = isAssetBalanceHidden ? 'hidden-amount' : '';
-    const balStr = `Rp ${bal.toLocaleString('id-ID')}`;
-    const safeNameHtml = safeEscape(asset.name || 'Dompet');
-    const safeNoteHtml = safeEscape(asset.notes || asset.asset_type || 'Simpanan');
-    const inst = detectInstitutionVisual(asset.name, asset.asset_type);
-
-    const gramSectionHtml = isGramAsset
-        ? `
-            <div class="asset-gram-pill">
-                <i class="fa-solid fa-scale-balanced"></i>
-                <span>${grams.toLocaleString('id-ID', { maximumFractionDigits: 4 })} gr</span>
-            </div>
-            <div class="asset-pocket-note" style="margin-top:4px;">@ Rp ${pricePerGram.toLocaleString('id-ID')}/gr</div>
-            <div class="asset-pocket-balance ${blurCls}" style="color:var(--semantic-green); margin-top:4px;">${balStr}</div>
-        `
-        : `
-            <div class="asset-pocket-balance ${blurCls}" style="color:${bal < 0 ? 'var(--semantic-red)' : 'var(--text-primary)'};">${balStr}</div>
-            <div class="asset-pocket-note">${safeNoteHtml}</div>
-        `;
-
+function cardHtml(p) {
+    const bal = getEffectiveAssetBalance(p);
+    const blur = isAssetBalanceHidden ? 'hidden-amount' : '';
+    const b = infoBudget(p, cachedBudgetTxs);
+    const goal = safeFloat(p.goal_amount);
+    let footer = '';
+    if (b) {
+        const pct = Math.round((b.remaining / b.amount) * 100);
+        footer = `<div class="asset-progress-track"><div class="asset-progress-fill" style="width:${pct}%;"></div></div>
+                  <div class="asset-pocket-meta-row"><span>Budget sisa ${pct}%</span><span>s/d ${b.end.slice(5)}</span></div>`;
+    } else if (goal > 0) {
+        const pct = Math.min(100, Math.max(0, Math.round((bal / goal) * 100)));
+        footer = `<div class="asset-progress-track"><div class="asset-progress-fill" style="width:${pct}%;"></div></div>
+                  <div class="asset-pocket-meta-row"><span>Target ${pct}%</span></div>`;
+    }
     return `
-        <article class="asset-pocket-card">
-            <i class="fa-solid ${inst.icon} asset-pocket-watermark" style="color:${inst.color};"></i>
-            <div class="asset-pocket-top">
-                <div class="asset-icon-badge" style="background:${inst.bg}; color:${inst.color};">
-                    <i class="fa-solid ${inst.icon}"></i>
-                </div>
-                <div class="asset-pocket-actions">
-                    <button type="button" class="btn-ghost asset-icon-btn" data-asset-action="quick-transfer" data-id="${safeEscape(asset.id)}" title="Transfer">
-                        <i class="fa-solid fa-paper-plane"></i>
-                    </button>
-                    <button type="button" class="btn-ghost asset-icon-btn" data-asset-action="edit" data-id="${safeEscape(asset.id)}" data-name="${safeNameHtml}" data-balance="${bal}" data-grams="${grams}" data-price="${pricePerGram}" title="Edit">
-                        <i class="fa-solid fa-pen"></i>
-                    </button>
-                    <button type="button" class="btn-ghost btn-danger-soft asset-icon-btn" data-asset-action="delete" data-id="${safeEscape(asset.id)}" data-name="${safeNameHtml}" title="Hapus">
-                        <i class="fa-solid fa-trash"></i>
-                    </button>
-                </div>
+        <button type="button" class="asset-pocket-card asset-clickable" data-pocket-id="${escapeHtml(p.id)}">
+            ${visualHtml(p, 'fa-wallet')}
+            <div style="min-width:0;">
+                <div class="asset-pocket-name">${escapeHtml(p.name)}</div>
+                <div class="asset-pocket-balance ${blur}">${rupiah(bal)}</div>
             </div>
+            <div>${footer}</div>
+        </button>`;
+}
 
-            <div class="asset-pocket-body">
-                <div class="asset-pocket-name" title="${safeNameHtml}">${safeNameHtml}</div>
-                ${gramSectionHtml}
+function fixedRowHtml(item) {
+    return `
+        <button type="button" class="fixed-asset-row asset-clickable" data-fixed-id="${escapeHtml(item.id)}">
+            ${visualHtml(item, 'fa-box-open')}
+            <div style="min-width:0; flex:1;">
+                <div class="asset-pocket-name">${escapeHtml(item.name)}</div>
+                <div class="asset-pocket-note ${isAssetBalanceHidden ? 'hidden-amount' : ''}">${rupiah(safeFloat(item.value))}</div>
             </div>
-
-            <div class="asset-pocket-footer">
-                <div class="asset-progress-track">
-                    <div class="asset-progress-fill" style="width:${pctNum.toFixed(1)}%; background:${inst.color};"></div>
-                </div>
-                <div class="asset-pocket-meta-row">
-                    <span>Porsi</span>
-                    <span style="color:var(--accent-indigo);">${pctText}</span>
-                </div>
-            </div>
-        </article>
-    `;
+            <i class="fa-solid fa-chevron-right" style="color:var(--text-secondary);"></i>
+        </button>`;
 }
 
 function renderListAset() {
     const container = document.getElementById('listAsetContainer');
     if (!container) return;
+    const aset = activeAssetFilter === 'aset';
+    const list = cachedAssetsList.filter(p => isAset(p) === aset);
+    const barang = cachedFixedAssetsList.reduce((s, f) => s + safeFloat(f.value), 0);
+    const total = list.reduce((s, p) => s + getEffectiveAssetBalance(p), 0) + (aset ? barang : 0);
+    const reserved = list.reduce((s, p) => s + (infoBudget(p, cachedBudgetTxs)?.reserved || 0), 0);
 
-    renderAssetSummary(cachedAssetsList);
+    document.getElementById('labelTotalKantong').textContent = aset ? 'Total Nilai Aset' : 'Total Saldo Dompet';
+    const totalEl = document.getElementById('totalSaldoAsetDisplay');
+    totalEl.textContent = rupiah(total);
+    totalEl.classList.toggle('hidden-amount', isAssetBalanceHidden);
+    document.getElementById('totalCountAsetBadge').textContent =
+        `${list.length + (aset ? cachedFixedAssetsList.length : 0)} ${aset ? 'Aset' : 'Dompet'}`;
 
-    const totalPositiveAll = cachedAssetsList.reduce((sum, a) => sum + Math.max(0, getEffectiveAssetBalance(a)), 0);
+    const info = document.getElementById('dompetBudgetInfo');
+    info.style.display = aset ? 'none' : 'block';
+    info.textContent = `Terikat budget: ${rupiah(reserved)} • Saldo bebas: ${rupiah(total - reserved)}`;
+    info.classList.toggle('hidden-amount', isAssetBalanceHidden);
 
-    const filtered = activeAssetFilter === 'Semua'
-        ? cachedAssetsList
-        : cachedAssetsList.filter(a => a.asset_type === activeAssetFilter);
+    document.getElementById('btnOpenModalTambahKantong').innerHTML = `<i class="fa-solid fa-plus"></i> ${aset ? 'Aset Investasi' : 'Dompet'}`;
+    document.getElementById('btnOpenModalIsiBudget').style.display = aset ? 'none' : '';
+    document.getElementById('wrapAsetBarang').style.display = aset ? 'block' : 'none';
 
-    if (filtered.length === 0) {
-        container.innerHTML = `
-            <div class="card-box" style="text-align:center; padding:24px 16px;">
-                <div style="font-size:1.35rem; color:var(--text-secondary); margin-bottom:6px;">
-                    <i class="fa-solid fa-wallet"></i>
-                </div>
-                <div style="font-size:0.875rem; font-weight:700; color:var(--text-primary);">Belum ada dompet di kategori ini</div>
-                <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:4px;">Tambahkan dompet melalui formulir di bawah.</div>
-            </div>
-        `;
-        return;
-    }
+    container.innerHTML = list.length
+        ? `<div class="asset-pocket-grid">${list.map(cardHtml).join('')}</div>`
+        : `<div class="card-box" style="text-align:center; font-size:0.8125rem;">Belum ada ${aset ? 'aset investasi' : 'dompet'}.</div>`;
 
-    if (activeAssetFilter !== 'Semua') {
-        container.innerHTML = `
-            <div class="asset-pocket-grid">
-                ${filtered.map(a => buildAssetPocketCardHtml(a, totalPositiveAll)).join('')}
-            </div>
-        `;
-        return;
-    }
-
-    const categoryOrder = ['Bank', 'E-Wallet', 'Tunai', 'Emas / Investasi'];
-    const grouped = {};
-
-    filtered.forEach(asset => {
-        const key = asset.asset_type || 'Bank';
-        if (!grouped[key]) grouped[key] = [];
-        grouped[key].push(asset);
-    });
-
-    const orderedKeys = [
-        ...categoryOrder.filter(k => grouped[k]?.length > 0),
-        ...Object.keys(grouped).filter(k => !categoryOrder.includes(k))
-    ];
-
-    container.innerHTML = orderedKeys.map(catKey => {
-        const items = grouped[catKey];
-        const meta = getCategoryMeta(catKey);
-        const subTotal = items.reduce((s, x) => s + getEffectiveAssetBalance(x), 0);
-        const subShare = formatSharePercent(Math.max(0, subTotal), totalPositiveAll);
-        const blurCls = isAssetBalanceHidden ? 'hidden-amount' : '';
-
-        return `
-            <section class="asset-group-block">
-                <div class="asset-group-header">
-                    <div class="asset-group-title">
-                        <i class="fa-solid ${meta.icon}" style="color:var(--accent-indigo);"></i>
-                        <span>${safeEscape(meta.label)}</span>
-                    </div>
-                    <div class="asset-group-meta ${blurCls}">Rp ${subTotal.toLocaleString('id-ID')} (${subShare})</div>
-                </div>
-                <div class="asset-pocket-grid">
-                    ${items.map(a => buildAssetPocketCardHtml(a, totalPositiveAll)).join('')}
-                </div>
-            </section>
-        `;
-    }).join('');
+    document.getElementById('listFixedAssetsContainer').innerHTML = cachedFixedAssetsList.length
+        ? cachedFixedAssetsList.map(fixedRowHtml).join('')
+        : `<p style="font-size:0.78rem; color:var(--text-secondary); text-align:center; padding:10px 0;">Belum ada aset barang.</p>`;
+    const fixedTotal = document.getElementById('totalFixedAssetDisplay');
+    fixedTotal.textContent = rupiah(barang);
+    fixedTotal.classList.toggle('hidden-amount', isAssetBalanceHidden);
 }
 
-// ================= TRANSFER ANTAR-DOMPET =================
-function enforceDistinctTransferTargets() {
-    const fromEl = document.getElementById('transferFromAsset');
-    const toEl = document.getElementById('transferToAsset');
-    if (!fromEl || !toEl) return;
-
-    const fromVal = fromEl.value;
-    const toVal = toEl.value;
-
-    Array.from(toEl.options).forEach(opt => {
-        opt.disabled = Boolean(fromVal && opt.value === fromVal);
-    });
-    Array.from(fromEl.options).forEach(opt => {
-        opt.disabled = Boolean(toVal && opt.value === toVal);
-    });
-
-    if (fromVal && fromVal === toVal) toEl.value = '';
-
-    if (typeof window.syncGlassSelect === 'function') {
-        window.syncGlassSelect(fromEl);
-        window.syncGlassSelect(toEl);
-    }
-}
-
-function updateTransferSourceHint() {
-    const fromSelect = document.getElementById('transferFromAsset');
-    const hintEl = document.getElementById('transferSourceBalanceHint');
-    enforceDistinctTransferTargets();
-    if (!fromSelect || !hintEl) return;
-
-    const selectedId = fromSelect.value;
-    const asset = cachedAssetsList.find(a => String(a.id) === String(selectedId));
-    if (!asset) {
-        hintEl.textContent = 'Saldo tersedia: Rp 0';
-        hintEl.style.color = 'var(--text-secondary)';
-        return;
-    }
-    const bal = getEffectiveAssetBalance(asset);
-    hintEl.textContent = `Saldo tersedia: Rp ${bal.toLocaleString('id-ID')}`;
-    hintEl.style.color = bal <= 0 ? 'var(--semantic-red)' : 'var(--semantic-green)';
-}
-
-function syncTransferAssetDropdowns() {
-    const fromEl = document.getElementById('transferFromAsset');
-    const toEl = document.getElementById('transferToAsset');
-    if (!fromEl || !toEl) return;
-
-    const prevFrom = fromEl.value;
-    const prevTo = toEl.value;
-
-    const buildOptions = (placeholder) => {
-        let html = `<option value="">${placeholder}</option>`;
-        cachedAssetsList.forEach(a => {
-            html += `<option value="${safeEscape(a.id)}">${safeEscape(a.name)} (Rp ${getEffectiveAssetBalance(a).toLocaleString('id-ID')})</option>`;
-        });
-        return html;
-    };
-
-    fromEl.innerHTML = buildOptions('-- Pilih Dompet Asal --');
-    toEl.innerHTML = buildOptions('-- Pilih Dompet Tujuan --');
-
-    if (prevFrom && cachedAssetsList.some(a => String(a.id) === String(prevFrom))) fromEl.value = prevFrom;
-    if (prevTo && cachedAssetsList.some(a => String(a.id) === String(prevTo))) toEl.value = prevTo;
-
-    updateTransferSourceHint();
-}
-
-function bukaFormTransferDariAset(assetId) {
-    const accordion = document.getElementById('accordionTransferAset');
-    const fromEl = document.getElementById('transferFromAsset');
-    const toEl = document.getElementById('transferToAsset');
-    if (accordion) accordion.open = true;
-
-    if (fromEl) fromEl.value = assetId;
-    if (toEl && String(toEl.value) === String(assetId)) toEl.value = '';
-    updateTransferSourceHint();
-    accordion?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(() => document.getElementById('transferAmount')?.focus(), 180);
-}
-
-function renderRiwayatTransfer() {
-    const container = document.getElementById('listRiwayatTransferContainer');
-    const badgeEl = document.getElementById('badgeCountTransfer');
-    if (badgeEl) badgeEl.textContent = `(${cachedTransfersList.length})`;
-    if (!container) return;
-
-    if (cachedTransfersList.length === 0) {
-        container.innerHTML = `<p style="font-size:0.75rem; color:var(--text-secondary); text-align:center; padding:8px 0;">Belum ada riwayat mutasi transfer.</p>`;
-        return;
-    }
-
-    container.innerHTML = cachedTransfersList.map(tr => {
-        const fromAssetObj = cachedAssetsList.find(a => String(a.id) === String(tr.from_asset_id));
-        const toAssetObj = cachedAssetsList.find(a => String(a.id) === String(tr.to_asset_id));
-        const fromName = safeEscape(fromAssetObj?.name || tr.from_asset_name || 'Dompet Asal');
-        const toName = safeEscape(toAssetObj?.name || tr.to_asset_name || 'Dompet Tujuan');
-        const dateClean = safeEscape(String(tr.transfer_date || '').substring(0, 10));
-        const noteText = tr.notes ? ` • ${safeEscape(tr.notes)}` : '';
-        const amt = safeFloat(tr.amount);
-
-        return `
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:var(--surface-muted);">
-                <div style="min-width:0; flex:1;">
-                    <div style="font-size:0.8125rem; font-weight:700; color:var(--text-primary); display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                        <span>${fromName}</span>
-                        <i class="fa-solid fa-arrow-right" style="font-size:0.75rem; color:var(--accent-indigo);"></i>
-                        <span>${toName}</span>
-                    </div>
-                    <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                        ${dateClean}${noteText}
-                    </div>
-                </div>
-                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                    <strong style="font-size:0.8125rem; color:var(--accent-indigo); font-variant-numeric:tabular-nums;">Rp ${amt.toLocaleString('id-ID')}</strong>
-                    <button type="button" class="btn-ghost btn-danger-soft asset-icon-btn" data-transfer-action="delete" data-id="${safeEscape(tr.id)}" title="Batalkan & Kembalikan Saldo">
-                        <i class="fa-solid fa-rotate-left"></i>
-                    </button>
-                </div>
-            </div>
-        `;
-    }).join('');
-}
-
-async function muatRiwayatTransfer() {
-    try {
-        const userId = await getCurrentUserId();
-        const { data, error } = await supabaseClient
-            .from('asset_transfers')
-            .select('*')
-            .eq('user_id', userId)
-            .order('transfer_date', { ascending: false })
-            .order('created_at', { ascending: false })
-            .limit(25);
-        if (error) throw error;
-        cachedTransfersList = data || [];
-        renderRiwayatTransfer();
-    } catch (err) {
-        console.error('Gagal memuat riwayat transfer:', err);
-    }
-}
-window.muatRiwayatTransfer = muatRiwayatTransfer;
-
-async function prosesTransferAntarAset(e) {
-    e.preventDefault();
-
-    const fromId = document.getElementById('transferFromAsset')?.value || '';
-    const toId = document.getElementById('transferToAsset')?.value || '';
-    const amount = safeFloat(document.getElementById('transferAmount')?.value);
-    const transferDate = document.getElementById('transferDate')?.value || getTodayDateString();
-    const notes = (document.getElementById('transferNotes')?.value || '').trim();
-
-    if (!fromId || !toId) return showToast('Pilih dompet asal dan dompet tujuan terlebih dahulu.', 'warning');
-    if (String(fromId) === String(toId)) return showToast('Dompet asal dan dompet tujuan tidak boleh sama.', 'warning');
-    if (!amount || amount <= 0) return showToast('Nominal transfer harus lebih dari Rp 0.', 'warning');
-
-    const sourceAsset = cachedAssetsList.find(a => String(a.id) === String(fromId));
-    const destAsset = cachedAssetsList.find(a => String(a.id) === String(toId));
-    if (!sourceAsset || !destAsset) return showToast('Data dompet tidak ditemukan.', 'error');
-
-    const currentSourceBal = getEffectiveAssetBalance(sourceAsset);
-    if (amount > currentSourceBal) {
-        return showToast(`Saldo ${sourceAsset.name} tidak mencukupi (tersedia Rp ${currentSourceBal.toLocaleString('id-ID')}).`, 'warning');
-    }
-
-    const sig = `${fromId}|${toId}|${amount}|${transferDate}|${notes}`;
-    const reqKey = typeof window.getStickyRequestKey === 'function'
-        ? window.getStickyRequestKey('trf', sig)
-        : generateRequestKey('trf');
-
-    const submitBtn = document.getElementById('btnSubmitTransferAset');
-    await runWithLock('transfer-asset', submitBtn, async () => {
-        try {
-            await getCurrentUserId();
-            const { error } = await supabaseClient.rpc('rpc_transfer_asset', {
-                p_from_asset_id: fromId,
-                p_to_asset_id: toId,
-                p_amount: amount,
-                p_transfer_date: transferDate,
-                p_notes: notes,
-                p_request_key: reqKey
-            });
-            if (error) throw error;
-
-            if (typeof window.clearStickyRequestKey === 'function') window.clearStickyRequestKey('trf');
-
-            showToast(`Transfer Rp ${amount.toLocaleString('id-ID')} (${sourceAsset.name} → ${destAsset.name}) berhasil!`, 'success');
-            document.getElementById('transferAmount').value = '';
-            document.getElementById('transferNotes').value = '';
-            const tDateEl = document.getElementById('transferDate');
-            if (tDateEl) tDateEl.value = getTodayDateString();
-
-            const historyAcc = document.getElementById('accordionRiwayatTransfer');
-            if (historyAcc) historyAcc.open = true;
-
-            if (typeof window.syncSemuaTampilan === 'function') await window.syncSemuaTampilan();
-            else await muatDaftarAset();
-        } catch (err) {
-            showToast('Gagal memproses transfer: ' + err.message, 'error');
-        }
-    });
-}
-
-async function batalkanMutasiTransfer(transferId, triggerBtn = null) {
-    const tr = cachedTransfersList.find(item => String(item.id) === String(transferId));
-    if (!tr) return;
-
-    const amt = safeFloat(tr.amount);
-    const fromLabel = tr.from_asset_name || 'Dompet Asal';
-    const toLabel = tr.to_asset_name || 'Dompet Tujuan';
-
-    const ok = await showConfirmDialog(
-        `Batalkan mutasi Rp ${amt.toLocaleString('id-ID')} (${fromLabel} → ${toLabel})?
-Saldo akan dikembalikan ke ${fromLabel} dan dikurangi dari ${toLabel}.`,
-        'Batalkan Mutasi Transfer',
-        'Batalkan & Kembalikan'
-    );
-    if (!ok) return;
-
-    await runWithLock(`reverse-transfer-${transferId}`, triggerBtn, async () => {
-        try {
-            await getCurrentUserId();
-            const { error } = await supabaseClient.rpc('rpc_reverse_asset_transfer', { p_transfer_id: transferId });
-            if (error) throw error;
-
-            showToast('Mutasi transfer dibatalkan & saldo dikembalikan.', 'success');
-            if (typeof window.syncSemuaTampilan === 'function') await window.syncSemuaTampilan();
-            else await muatDaftarAset();
-        } catch (err) {
-            showToast('Gagal membatalkan mutasi: ' + err.message, 'error');
-        }
-    });
+async function renderKekayaanBersih() {
+    const userId = await getCurrentUserId();
+    const { data, error } = await supabaseClient.from('debts').select('direction, remaining').eq('user_id', userId).gt('remaining', 0);
+    const el = document.getElementById('netWorthDisplay');
+    if (error || !el) return;
+    const debt = (data || []).reduce((s, d) => s + (d.direction === 'piutang' ? 1 : -1) * safeFloat(d.remaining), 0);
+    const net = cachedAssetsList.reduce((s, p) => s + getEffectiveAssetBalance(p), 0)
+        + cachedFixedAssetsList.reduce((s, f) => s + safeFloat(f.value), 0) + debt;
+    el.textContent = rupiah(net);
+    el.classList.toggle('hidden-amount', isAssetBalanceHidden);
 }
 
 async function muatDaftarAset() {
     try {
         const userId = await getCurrentUserId();
-        const { data, error } = await supabaseClient
-            .from('assets')
-            .select('*')
-            .eq('user_id', userId)
-            .order('created_at', { ascending: true });
-        if (error) throw error;
+        const [assetsRes, trfRes, fixedRes] = await Promise.all([
+            supabaseClient.from('assets').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
+            supabaseClient.from('asset_transfers').select('*').eq('user_id', userId).order('transfer_date', { ascending: false }).limit(20),
+            supabaseClient.from('fixed_assets').select('*').eq('user_id', userId).order('created_at', { ascending: false })
+        ]);
+        const failed = [assetsRes, trfRes, fixedRes].find(r => r.error);
+        if (failed) throw failed.error;
+        cachedAssetsList = assetsRes.data || [];
+        cachedTransfersList = trfRes.data || [];
+        cachedFixedAssetsList = fixedRes.data || [];
 
-        cachedAssetsList = data || [];
+        const starts = cachedAssetsList.filter(p => safeFloat(p.bud_amount) > 0 && p.bud_start).map(p => String(p.bud_start).slice(0, 10)).sort();
+        cachedBudgetTxs = [];
+        if (starts.length) {
+            const { data, error } = await supabaseClient.from('transactions')
+                .select('asset_id, amount, transaction_date').eq('user_id', userId).gte('transaction_date', starts[0]);
+            if (error) throw error;
+            cachedBudgetTxs = data || [];
+        }
+
         renderListAset();
         syncTransferAssetDropdowns();
-        await muatRiwayatTransfer();
+        renderRiwayatTransfer();
+        await renderKekayaanBersih();
     } catch (err) {
         console.error('Gagal memuat daftar dompet:', err);
+        showToast('Gagal memuat data dompet: ' + err.message, 'error');
     }
 }
 window.muatDaftarAset = muatDaftarAset;
 
-async function ubahSaldoAsetManual(assetId, namaAset, saldoLama, triggerBtn = null, oldGrams = 0, oldPrice = 0) {
-    if (oldGrams > 0) {
-        const inpGrams = await showPromptDialog(
-            `Berat emas terbaru untuk ${namaAset} (saat ini ${oldGrams.toLocaleString('id-ID')} gr):`,
-            String(oldGrams).replace('.', ','),
-            `Edit Berat Emas (${namaAset})`
-        );
-        if (inpGrams === null) return;
-        const newGrams = safeFloat(inpGrams);
-        if (newGrams <= 0) return showToast('Berat gramasi harus lebih dari 0.', 'warning');
-
-        const inpPrice = await showPromptDialog(
-            `Harga emas per gram saat ini untuk ${namaAset} (saat ini Rp ${oldPrice.toLocaleString('id-ID')}/gr):`,
-            String(oldPrice),
-            `Update Harga Emas / Gram`
-        );
-        if (inpPrice === null) return;
-        const newPrice = safeFloat(inpPrice);
-        if (newPrice <= 0) return showToast('Harga per gram harus lebih dari Rp 0.', 'warning');
-
-        const newTotalBalance = Math.round(newGrams * newPrice);
-
-        await runWithLock(`edit-asset-${assetId}`, triggerBtn, async () => {
-            try {
-                const userId = await getCurrentUserId();
-                const { error } = await supabaseClient
-                    .from('assets')
-                    .update({
-                        gold_grams: newGrams,
-                        gold_price_per_gram: newPrice,
-                        balance: newTotalBalance,
-                        updated_at: new Date().toISOString()
-                    })
-                    .eq('id', assetId)
-                    .eq('user_id', userId);
-                if (error) throw error;
-
-                showToast(`${namaAset} diperbarui: ${newGrams} gr × Rp ${newPrice.toLocaleString('id-ID')} = Rp ${newTotalBalance.toLocaleString('id-ID')}`, 'success');
-                if (typeof window.syncSemuaTampilan === 'function') await window.syncSemuaTampilan();
-                else await muatDaftarAset();
-            } catch (err) {
-                showToast('Gagal memperbarui aset emas: ' + err.message, 'error');
-            }
-        });
-        return;
-    }
-
-    const input = await showPromptDialog(
-        `Masukkan saldo terbaru untuk ${namaAset} (saat ini Rp ${Number(saldoLama).toLocaleString('id-ID')}):`,
-        'Contoh: 1500000',
-        `Perbarui Saldo ${namaAset}`
-    );
-    if (input === null) return;
-    if (input.trim() === '' || !/[0-9]/.test(input)) {
-        return showToast('Masukkan nominal saldo yang valid.', 'warning');
-    }
-    const saldoBaru = safeFloat(input);
-
-    await runWithLock(`edit-asset-${assetId}`, triggerBtn, async () => {
-        try {
-            const userId = await getCurrentUserId();
-            const { error } = await supabaseClient
-                .from('assets')
-                .update({ balance: saldoBaru, updated_at: new Date().toISOString() })
-                .eq('id', assetId)
-                .eq('user_id', userId);
-            if (error) throw error;
-
-            showToast(`Saldo ${namaAset} diperbarui.`, 'success');
-            if (typeof window.syncSemuaTampilan === 'function') await window.syncSemuaTampilan();
-            else await muatDaftarAset();
-        } catch (err) {
-            showToast('Gagal memperbarui saldo: ' + err.message, 'error');
-        }
-    });
-}
-window.ubahSaldoAsetManual = ubahSaldoAsetManual;
-
-async function hapusAset(assetId, namaAset, triggerBtn = null) {
-    const ok = await showConfirmDialog(
-        `Hapus dompet "${namaAset}"?
-Catatan transaksi historis yang pernah memakai dompet ini tetap tersimpan.`,
-        'Hapus Dompet',
-        'Hapus'
-    );
-    if (!ok) return;
-
-    await runWithLock(`delete-asset-${assetId}`, triggerBtn, async () => {
-        try {
-            const userId = await getCurrentUserId();
-            const { error } = await supabaseClient
-                .from('assets')
-                .delete()
-                .eq('id', assetId)
-                .eq('user_id', userId);
-            if (error) throw error;
-
-            showToast(`Dompet "${namaAset}" dihapus.`, 'success');
-            if (typeof window.syncSemuaTampilan === 'function') await window.syncSemuaTampilan();
-            else await muatDaftarAset();
-        } catch (err) {
-            showToast('Gagal menghapus dompet: ' + err.message, 'error');
-        }
-    });
-}
-window.hapusAset = hapusAset;
-
-function toggleFormGramasiMode() {
-    const typeEl = document.getElementById('assetType');
-    const unitEl = document.getElementById('assetIsGramasi');
-    const groupStd = document.getElementById('groupAssetStandardBalance');
-    const groupUnit = document.getElementById('groupAssetGramMode');
-    const panelGram = document.getElementById('panelInputGramasi');
-    if (!typeEl) return;
-
-    const isInvest = typeEl.value === 'Emas / Investasi';
-    if (groupUnit) groupUnit.style.display = isInvest ? 'block' : 'none';
-
-    const useGram = isInvest && (!unitEl || unitEl.value === 'gram');
-    if (groupStd) groupStd.style.display = useGram ? 'none' : 'block';
-    if (panelGram) panelGram.style.display = useGram ? 'block' : 'none';
+function syncTransferAssetDropdowns() {
+    const build = (ph) => `<option value="">${ph}</option>` + cachedAssetsList.map(a =>
+        `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${rupiah(getEffectiveAssetBalance(a))})</option>`).join('');
+    document.getElementById('transferFromAsset').innerHTML = build('Pilih asal');
+    document.getElementById('transferToAsset').innerHTML = build('Pilih tujuan');
 }
 
-function updatePreviewGoldTotal() {
-    const g = safeFloat(document.getElementById('assetGrams')?.value);
-    const p = safeFloat(document.getElementById('assetGoldPrice')?.value);
-    const prevEl = document.getElementById('previewGoldTotalRp');
-    if (prevEl) {
-        const total = Math.round(g * p);
-        prevEl.textContent = `Rp ${total.toLocaleString('id-ID')}`;
+function renderRiwayatTransfer() {
+    const container = document.getElementById('listRiwayatTransferContainer');
+    document.getElementById('badgeCountTransfer').textContent = `(${cachedTransfersList.length})`;
+    const nama = (id, fb) => escapeHtml(cachedAssetsList.find(a => String(a.id) === String(id))?.name || fb);
+    container.innerHTML = cachedTransfersList.length ? cachedTransfersList.map(tr => `
+        <div class="mini-row">
+            <div>
+                <div style="font-size:0.8125rem; font-weight:700;">${nama(tr.from_asset_id, 'Asal')} &rarr; ${nama(tr.to_asset_id, 'Tujuan')}</div>
+                <div style="font-size:0.75rem; color:var(--text-secondary);">${String(tr.transfer_date).substring(0, 10)}</div>
+            </div>
+            <strong style="font-size:0.8125rem;">${rupiah(safeFloat(tr.amount))}</strong>
+        </div>`).join('')
+        : `<p style="font-size:0.75rem; color:var(--text-secondary); text-align:center;">Belum ada riwayat pindah saldo.</p>`;
+}
+
+// ---------------- Form dompet / aset ----------------
+function bukaModalKantong(pocketId = null) {
+    const p = pocketId ? cachedAssetsList.find(i => String(i.id) === String(pocketId)) : null;
+    if (pocketId && !p) return;
+    const grup = p ? (p.grup || 'dompet') : activeAssetFilter;
+    document.getElementById('formKantongModal').reset();
+    document.getElementById('editPocketId').value = p?.id || '';
+    document.getElementById('modalKantongTitle').textContent = p ? `Edit: ${p.name}` : (grup === 'aset' ? 'Tambah Aset Investasi' : 'Tambah Dompet');
+    document.getElementById('pocketName').value = p?.name || '';
+    document.getElementById('pocketGroupSelect').value = grup;
+    const iconSel = document.getElementById('pocketIconSelect');
+    iconSel.value = p?.icon || (grup === 'aset' ? 'fa-seedling' : 'fa-wallet');
+    if (iconSel.selectedIndex < 0) iconSel.value = 'fa-wallet';
+    document.getElementById('pocketCategorySelect').value = p?.category_id || '';
+    document.getElementById('pocketGoalAmount').value = safeFloat(p?.goal_amount) > 0 ? Math.round(safeFloat(p.goal_amount)).toLocaleString('id-ID') : '';
+    // saldo bisa dikoreksi untuk aset (nilai investasi naik/turun)
+    document.getElementById('wrapPocketInitialBalance').style.display = !p || isAset(p) ? 'block' : 'none';
+    document.getElementById('labelPocketBalance').textContent = p ? 'Nilai Sekarang (Rp)' : 'Saldo Awal (Rp)';
+    document.getElementById('pocketInitialBalance').value = p ? Math.round(safeFloat(p.balance)).toLocaleString('id-ID') : '';
+    pendingImage.pocket = p?.image_url || null;
+    tampilPreview('pocket');
+    document.getElementById('modalFormKantong').style.display = 'flex';
+}
+
+function bukaModalFixedAsset(itemId = null) {
+    const f = itemId ? cachedFixedAssetsList.find(i => String(i.id) === String(itemId)) : null;
+    if (itemId && !f) return;
+    document.getElementById('formFixedAssetModal').reset();
+    document.getElementById('editFixedAssetId').value = f?.id || '';
+    document.getElementById('modalFixedAssetTitle').textContent = f ? 'Ubah Aset Barang' : 'Tambah Aset Barang';
+    document.getElementById('fixedAssetName').value = f?.name || '';
+    document.getElementById('fixedAssetIcon').value = f?.icon || 'fa-box-open';
+    document.getElementById('fixedAssetValue').value = f ? Math.round(safeFloat(f.value)).toLocaleString('id-ID') : '';
+    document.getElementById('fixedAssetNotes').value = f?.notes || '';
+    pendingImage.fixed = f?.image_url || null;
+    tampilPreview('fixed');
+    document.getElementById('modalFormFixedAsset').style.display = 'flex';
+}
+
+// ---------------- Budget ----------------
+function hitungAkhirBudget() {
+    const val = document.getElementById('budgetDuration').value;
+    const today = getTanggalHariIni();
+    const custom = document.getElementById('wrapBudgetCustom');
+    custom.style.display = val === 'custom' ? 'block' : 'none';
+    let end = '';
+    if (val === 'custom') end = document.getElementById('budgetEndDate').value;
+    else if (val.endsWith('d')) end = tambahHari(today, parseInt(val, 10) - 1);
+    else end = tambahHari(tambahBulan(today, parseInt(val, 10)), -1);
+    document.getElementById('budgetEndPreview').textContent = `Berlaku sampai: ${end || "-"}`;
+    return end;
+}
+
+function isiFormBudget() {
+    const p = cachedAssetsList.find(i => String(i.id) === document.getElementById('budgetPocketSelect').value);
+    const b = p ? infoBudget(p, cachedBudgetTxs) : null;
+    document.getElementById('budgetAmount').value = b ? Math.round(b.amount).toLocaleString('id-ID') : '';
+    document.getElementById('budgetDuration').value = b ? 'custom' : '1';
+    document.getElementById('budgetEndDate').value = b ? b.end : '';
+    document.getElementById('btnHapusBudget').style.display = b ? '' : 'none';
+    hitungAkhirBudget();
+}
+
+async function bukaModalIsiBudget(pocketId = '') {
+    if (!cachedAssetsList.length) await muatDaftarAset();
+    const sel = document.getElementById('budgetPocketSelect');
+    sel.innerHTML = '<option value="">Pilih dompet</option>' + cachedAssetsList.filter(p => !isAset(p)).map(p =>
+        `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${rupiah(getEffectiveAssetBalance(p))})</option>`).join('');
+    sel.value = pocketId || '';
+    isiFormBudget();
+    document.getElementById('modalIsiBudget').style.display = 'flex';
+}
+window.bukaModalIsiBudget = bukaModalIsiBudget;
+
+async function simpanBudget(id, payload, pesan) {
+    const userId = await getCurrentUserId();
+    const { error } = await supabaseClient.from('assets').update(payload).eq('id', id).eq('user_id', userId);
+    if (error) return showToast('Gagal menyimpan budget: ' + error.message, 'error');
+    document.getElementById('modalIsiBudget').style.display = 'none';
+    showToast(pesan, 'success');
+    await syncSemuaTampilan();
+}
+
+// ---------------- Detail (muncul saat kartu diklik) ----------------
+function bukaDetail(type, id) {
+    const list = type === 'pocket' ? cachedAssetsList : cachedFixedAssetsList;
+    const item = list.find(i => String(i.id) === String(id));
+    if (!item) return;
+    detailTarget = { type, id: item.id };
+    const pocket = type === 'pocket';
+    const value = pocket ? getEffectiveAssetBalance(item) : safeFloat(item.value);
+    const b = pocket ? infoBudget(item, cachedBudgetTxs) : null;
+
+    document.getElementById('detailTitle').textContent = item.name;
+    let html = `<div class="detail-head">${visualHtml(item, pocket ? 'fa-wallet' : 'fa-box-open')}<strong>${rupiah(value)}</strong></div>`;
+    if (b) {
+        html += `<div class="detail-line"><span>Budget</span><b>${rupiah(b.amount)}</b></div>
+                 <div class="detail-line"><span>Terpakai</span><b>${rupiah(b.spent)}</b></div>
+                 <div class="detail-line"><span>Sisa budget</span><b>${rupiah(b.remaining)}</b></div>
+                 <div class="detail-line"><span>Berlaku sampai</span><b>${b.end} (${b.daysLeft} hari)</b></div>`;
     }
+    if (pocket && !isAset(item)) html += `<div class="detail-line"><span>Saldo bebas</span><b>${rupiah(value - (b?.reserved || 0))}</b></div>`;
+    if (!pocket && item.notes) html += `<div class="detail-line"><span>Catatan</span><b>${escapeHtml(item.notes)}</b></div>`;
+    document.getElementById('detailBody').innerHTML = html;
+
+    document.getElementById('detailBtnBudget').style.display = pocket && !isAset(item) ? '' : 'none';
+    document.getElementById('detailBtnTransfer').style.display = pocket ? '' : 'none';
+    document.getElementById('modalDetail').style.display = 'flex';
+}
+
+async function hapusDetail() {
+    const { type, id } = detailTarget;
+    const pocket = type === 'pocket';
+    const item = (pocket ? cachedAssetsList : cachedFixedAssetsList).find(i => String(i.id) === String(id));
+    const sisa = pocket ? getEffectiveAssetBalance(item) : 0;
+    const warn = sisa > 0 ? `\n\nMasih ada saldo ${rupiah(sisa)}. Pindahkan dulu jika tidak ingin saldo ini hilang dari catatan.` : '';
+    document.getElementById('modalDetail').style.display = 'none';
+    if (!await showConfirmDialog(`Hapus "${item.name}"?${warn}`, 'Hapus', 'Hapus')) return;
+    const userId = await getCurrentUserId();
+    const { error } = await supabaseClient.from(pocket ? 'assets' : 'fixed_assets').delete().eq('id', id).eq('user_id', userId);
+    if (error) return showToast('Gagal menghapus: ' + error.message, 'error');
+    showToast('Berhasil dihapus.', 'success');
+    await syncSemuaTampilan();
 }
 
 function initAssetEvents() {
+    const $ = (id) => document.getElementById(id);
+    const tutup = (btn, modal) => $(btn).addEventListener('click', () => { $(modal).style.display = 'none'; });
+    tutup('btnTutupModalKantong', 'modalFormKantong');
+    tutup('btnTutupModalIsiBudget', 'modalIsiBudget');
+    tutup('btnTutupModalTransfer', 'modalTransferDompet');
+    tutup('btnTutupModalFixedAsset', 'modalFormFixedAsset');
+    tutup('btnTutupDetail', 'modalDetail');
 
-    const tDateEl = document.getElementById('transferDate');
-    if (tDateEl && !tDateEl.value) tDateEl.value = getTodayDateString();
-
-    document.getElementById('assetType')?.addEventListener('change', toggleFormGramasiMode);
-    document.getElementById('assetIsGramasi')?.addEventListener('change', toggleFormGramasiMode);
-    document.getElementById('assetGrams')?.addEventListener('input', updatePreviewGoldTotal);
-    document.getElementById('assetGoldPrice')?.addEventListener('input', updatePreviewGoldTotal);
-
-    const assetEyeIcon = document.getElementById('assetEyeIcon');
-    if (assetEyeIcon) assetEyeIcon.className = 'fa-solid fa-eye-slash';
-
-    document.getElementById('listAsetContainer')?.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-asset-action]');
-        if (!btn) return;
-        const action = btn.dataset.assetAction;
-        const id = btn.dataset.id;
-        const name = btn.dataset.name || 'Dompet';
-        if (action === 'quick-transfer' && id) {
-            bukaFormTransferDariAset(id);
-        } else if (action === 'edit' && id) {
-            ubahSaldoAsetManual(
-                id,
-                name,
-                parseFloat(btn.dataset.balance || '0'),
-                btn,
-                parseFloat(btn.dataset.grams || '0'),
-                parseFloat(btn.dataset.price || '0')
-            );
-        } else if (action === 'delete' && id) {
-            hapusAset(id, name, btn);
-        }
+    $('btnOpenModalTambahKantong').addEventListener('click', () => bukaModalKantong(null));
+    $('btnOpenModalFixedAsset').addEventListener('click', () => bukaModalFixedAsset(null));
+    $('btnOpenModalIsiBudget').addEventListener('click', () => bukaModalIsiBudget(''));
+    $('budgetPocketSelect').addEventListener('change', isiFormBudget);
+    $('budgetDuration').addEventListener('change', hitungAkhirBudget);
+    $('budgetEndDate').addEventListener('change', hitungAkhirBudget);
+    $('btnQuickTransferHeader').addEventListener('click', () => {
+        $('transferDate').value = getTanggalHariIni();
+        $('modalTransferDompet').style.display = 'flex';
     });
 
-    document.getElementById('listRiwayatTransferContainer')?.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-transfer-action="delete"]');
-        if (!btn) return;
-        const id = btn.dataset.id;
-        if (id) batalkanMutasiTransfer(id, btn);
+    $('listAsetContainer').addEventListener('click', (e) => {
+        const c = e.target.closest('[data-pocket-id]');
+        if (c) bukaDetail('pocket', c.dataset.pocketId);
+    });
+    $('listFixedAssetsContainer').addEventListener('click', (e) => {
+        const c = e.target.closest('[data-fixed-id]');
+        if (c) bukaDetail('fixed', c.dataset.fixedId);
+    });
+    $('detailBtnBudget').addEventListener('click', () => { $('modalDetail').style.display = 'none'; bukaModalIsiBudget(detailTarget.id); });
+    $('detailBtnTransfer').addEventListener('click', () => {
+        $('modalDetail').style.display = 'none';
+        $('transferFromAsset').value = detailTarget.id;
+        $('transferDate').value = getTanggalHariIni();
+        $('modalTransferDompet').style.display = 'flex';
+    });
+    $('detailBtnEdit').addEventListener('click', () => {
+        $('modalDetail').style.display = 'none';
+        (detailTarget.type === 'pocket' ? bukaModalKantong : bukaModalFixedAsset)(detailTarget.id);
+    });
+    $('detailBtnDelete').addEventListener('click', hapusDetail);
+
+    ['pocket', 'fixed'].forEach(key => {
+        $(`${key}ImageInput`).addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try { pendingImage[key] = await bacaGambar(file); tampilPreview(key); }
+            catch (err) { showToast(err.message, 'error'); }
+        });
+        $(`${key}ImageRemove`).addEventListener('click', () => {
+            pendingImage[key] = null; $(`${key}ImageInput`).value = ''; tampilPreview(key);
+        });
     });
 
-    document.getElementById('transferFromAsset')?.addEventListener('change', updateTransferSourceHint);
-    document.getElementById('transferToAsset')?.addEventListener('change', enforceDistinctTransferTargets);
+    $('formKantongModal').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const editId = $('editPocketId').value;
+        const old = cachedAssetsList.find(i => String(i.id) === editId);
+        const name = $('pocketName').value.trim();
+        if (!name) return showToast('Nama wajib diisi.', 'warning');
+        const data = {
+            name,
+            grup: $('pocketGroupSelect').value,
+            icon: $('pocketIconSelect').value,
+            image_url: pendingImage.pocket,
+            category_id: $('pocketCategorySelect').value || null,
+            goal_amount: safeFloat($('pocketGoalAmount').value) || null
+        };
+        // kategori lama dipertahankan agar aturan database untuk kantong lama tetap terpenuhi
+        if (old && !data.category_id) data.category_id = old.category_id || null;
+        if (data.grup === 'aset') Object.assign(data, { bud_amount: 0, bud_start: null, bud_end: null });
 
-    document.getElementById('btnSwapTransferAssets')?.addEventListener('click', () => {
-        const fromEl = document.getElementById('transferFromAsset');
-        const toEl = document.getElementById('transferToAsset');
-        if (!fromEl || !toEl) return;
-        const temp = fromEl.value;
-        fromEl.value = toEl.value;
-        toEl.value = temp;
-        updateTransferSourceHint();
+        await runWithLock('save-pocket', $('btnSubmitPocket'), async () => {
+            try {
+                const userId = await getCurrentUserId();
+                const balance = safeFloat($('pocketInitialBalance').value);
+                let res;
+                if (editId) {
+                    if (isAset(old)) data.balance = balance;
+                    res = await supabaseClient.from('assets').update({ ...data, updated_at: new Date().toISOString() }).eq('id', editId).eq('user_id', userId);
+                } else {
+                    res = await supabaseClient.from('assets').insert([{ ...data, user_id: userId, asset_type: 'Bank', kind: 'utama', balance, budget_amount: 0 }]);
+                }
+                if (res.error) throw res.error;
+                $('modalFormKantong').style.display = 'none';
+                showToast('Tersimpan.', 'success');
+                await syncSemuaTampilan();
+            } catch (err) {
+                showToast('Gagal menyimpan: ' + err.message, 'error');
+            }
+        });
     });
 
-    document.getElementById('formTransferAset')?.addEventListener('submit', prosesTransferAntarAset);
+    $('formFixedAssetModal').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const editId = $('editFixedAssetId').value;
+        const name = $('fixedAssetName').value.trim();
+        if (!name) return showToast('Nama aset wajib diisi.', 'warning');
+        const data = {
+            name, icon: $('fixedAssetIcon').value, image_url: pendingImage.fixed,
+            value: safeFloat($('fixedAssetValue').value), notes: $('fixedAssetNotes').value.trim()
+        };
+        await runWithLock('save-fa', $('btnSubmitFixedAsset'), async () => {
+            try {
+                const userId = await getCurrentUserId();
+                const res = editId
+                    ? await supabaseClient.from('fixed_assets').update({ ...data, updated_at: new Date().toISOString() }).eq('id', editId).eq('user_id', userId)
+                    : await supabaseClient.from('fixed_assets').insert([{ ...data, user_id: userId }]);
+                if (res.error) throw res.error;
+                $('modalFormFixedAsset').style.display = 'none';
+                showToast('Aset tersimpan.', 'success');
+                await syncSemuaTampilan();
+            } catch (err) {
+                showToast('Gagal menyimpan: ' + err.message, 'error');
+            }
+        });
+    });
 
-    document.getElementById('assetFilterChips')?.addEventListener('click', (e) => {
+    $('formIsiBudget').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = $('budgetPocketSelect').value;
+        const p = cachedAssetsList.find(i => String(i.id) === id);
+        const amount = safeFloat($('budgetAmount').value);
+        const end = hitungAkhirBudget();
+        const today = getTanggalHariIni();
+        if (!p) return showToast('Pilih dompet.', 'warning');
+        if (amount <= 0) return showToast('Nominal budget harus lebih dari 0.', 'warning');
+        if (!end || end < today) return showToast('Pilih tanggal akhir mulai hari ini.', 'warning');
+        const b = infoBudget(p, cachedBudgetTxs);
+        // mengubah budget yang masih aktif tidak mengulang hitungan pemakaian
+        const start = b ? b.start : today;
+        const sisaBaru = amount - (b ? b.spent : 0);
+        if (sisaBaru > getEffectiveAssetBalance(p)) return showToast('Sisa budget melebihi saldo dompet.', 'warning');
+        await runWithLock('budget', $('btnSubmitFillBudget'), () =>
+            simpanBudget(id, { bud_amount: amount, bud_start: start, bud_end: end }, 'Budget disimpan.'));
+    });
+    $('btnHapusBudget').addEventListener('click', async () => {
+        const id = $('budgetPocketSelect').value;
+        if (!await showConfirmDialog('Hapus budget dompet ini? Sisanya menjadi saldo bebas.', 'Hapus Budget', 'Hapus')) return;
+        await simpanBudget(id, { bud_amount: 0, bud_start: null, bud_end: null }, 'Budget dihapus.');
+    });
+
+    $('formTransferAset').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fromId = $('transferFromAsset').value, toId = $('transferToAsset').value;
+        const amount = safeFloat($('transferAmount').value);
+        const date = $('transferDate').value || getTanggalHariIni();
+        const notes = $('transferNotes').value.trim();
+        if (!fromId || !toId || fromId === toId) return showToast('Pilih dua tempat yang berbeda.', 'warning');
+        if (amount <= 0) return showToast('Nominal harus lebih dari 0.', 'warning');
+        const key = getStickyRequestKey('trf', `${fromId}|${toId}|${amount}|${date}|${notes}`);
+        await runWithLock('transfer-pocket', $('btnSubmitTransferAset'), async () => {
+            const { error } = await supabaseClient.rpc('rpc_transfer_asset', {
+                p_from_asset_id: fromId, p_to_asset_id: toId, p_amount: amount,
+                p_transfer_date: date, p_notes: notes, p_request_key: key
+            });
+            if (error) return showToast('Gagal pindah saldo: ' + error.message, 'error');
+            clearStickyRequestKey('trf');
+            $('modalTransferDompet').style.display = 'none';
+            $('transferAmount').value = ''; $('transferNotes').value = '';
+            showToast('Saldo berhasil dipindahkan.', 'success');
+            await syncSemuaTampilan();
+        });
+    });
+
+    $('assetFilterChips').addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-filter]');
         if (!btn) return;
         activeAssetFilter = btn.dataset.filter;
         document.querySelectorAll('#assetFilterChips .pill-btn').forEach(b => b.classList.toggle('active', b === btn));
         renderListAset();
     });
-
-    document.getElementById('btnToggleAssetEye')?.addEventListener('click', () => {
+    $('btnToggleAssetEye').addEventListener('click', () => {
         isAssetBalanceHidden = !isAssetBalanceHidden;
-        const icon = document.getElementById('assetEyeIcon');
-        if (icon) icon.className = isAssetBalanceHidden ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+        $('assetEyeIcon').className = isAssetBalanceHidden ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
         renderListAset();
-    });
-
-    document.getElementById('formTambahAset')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const submitBtn = document.getElementById('btnSubmitAsset');
-        const name = document.getElementById('assetName').value.trim();
-        const asset_type = document.getElementById('assetType').value;
-        const notes = document.getElementById('assetNotes').value.trim();
-        if (!name) return showToast('Nama dompet wajib diisi.', 'warning');
-
-        const isGramMode = asset_type === 'Emas / Investasi' && document.getElementById('assetIsGramasi')?.value === 'gram';
-        let balance = 0;
-        let gold_grams = 0;
-        let gold_price_per_gram = 0;
-
-        if (isGramMode) {
-            gold_grams = safeFloat(document.getElementById('assetGrams')?.value);
-            gold_price_per_gram = safeFloat(document.getElementById('assetGoldPrice')?.value);
-            if (gold_grams <= 0 || gold_price_per_gram <= 0) {
-                return showToast('Isi berat gram emas dan harga/gr saat ini.', 'warning');
-            }
-            balance = Math.round(gold_grams * gold_price_per_gram);
-        } else {
-            balance = safeFloat(document.getElementById('assetBalance')?.value);
-        }
-
-        await runWithLock('create-asset', submitBtn, async () => {
-            try {
-                const userId = await getCurrentUserId();
-                const payload = { user_id: userId, name, asset_type, balance, notes };
-                if (isGramMode) {
-                    payload.gold_grams = gold_grams;
-                    payload.gold_price_per_gram = gold_price_per_gram;
-                }
-
-                const { error } = await supabaseClient.from('assets').insert([payload]);
-                if (error) throw error;
-
-                document.getElementById('assetName').value = '';
-                document.getElementById('assetBalance').value = '';
-                document.getElementById('assetGrams').value = '';
-                document.getElementById('assetGoldPrice').value = '';
-                document.getElementById('assetNotes').value = '';
-                updatePreviewGoldTotal();
-                showToast(`Dompet "${name}" berhasil ditambahkan!`, 'success');
-
-                if (typeof window.syncSemuaTampilan === 'function') await window.syncSemuaTampilan();
-                else await muatDaftarAset();
-            } catch (err) {
-                showToast('Gagal menambah dompet: ' + err.message, 'error');
-            }
-        });
+        renderKekayaanBersih();
     });
 }
 window.initAssetEvents = initAssetEvents;
