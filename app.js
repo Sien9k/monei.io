@@ -228,13 +228,13 @@ function initCalcKeypad() {
     let active = null;
     const close = () => { active = null; document.body.classList.remove('keypad-open'); };
     document.addEventListener('focusin', (e) => {
-        if (!e.target.classList?.contains('calc-input')) return close();
+        if (!e.target.classList?.contains('calc-input')) return;   // ditutup lewat focusout, agar tombol tidak bergeser saat diketuk
         active = e.target;
         document.body.classList.add('keypad-open');
         setTimeout(() => active?.scrollIntoView({ block: 'center' }), 50);
     });
     document.addEventListener('focusout', () => {
-        setTimeout(() => { if (!document.activeElement?.classList?.contains('calc-input')) close(); }, 80);
+        setTimeout(() => { if (!document.activeElement?.classList?.contains('calc-input')) close(); }, 350);
     });
 
     // cegah input kehilangan fokus saat tombol keypad ditekan
@@ -422,14 +422,7 @@ async function muatDropdownDompet() {
         const inSel = document.getElementById('incomeDompetSelect');
         const editSel = document.getElementById('editTxDompet');
 
-        if (outSel) {
-            outSel.innerHTML = buildPocketOpts('Pilih Dompet');
-            const lastWallet = localStorage.getItem('domptLastWallet');
-            if (lastWallet && mapDompet[lastWallet]?.grup === 'dompet') {
-                outSel.value = lastWallet;
-                outSel.dispatchEvent(new Event('change'));
-            }
-        }
+        if (outSel) outSel.innerHTML = buildPocketOpts('Pilih Dompet');
         if (inSel) inSel.innerHTML = buildPocketOpts('Pilih Dompet Tujuan');
         if (editSel) editSel.innerHTML = buildPocketOpts('Pilih Dompet', true);
     } catch (err) {
@@ -850,7 +843,25 @@ async function eksporLaporan(format) {
     }
 }
 
+// Kembalikan tampilan sebuah tab ke keadaan awal
+function resetTampilan(tabId) {
+    document.querySelectorAll('.app-section details').forEach(d => { d.open = false; });
+    if (tabId === 'budget') document.querySelector('#assetFilterChips [data-filter="semua"]').click();
+    if (tabId === 'hutang') document.querySelector('#debtFilterChips [data-debt-filter="aktif"]').click();
+    if (tabId === 'riwayat') {
+        ['searchRiwayatInput', 'filterTanggalMulai', 'filterTanggalAkhir'].forEach(id => { document.getElementById(id).value = ''; });
+        activeHistoryFilterType = 'semua';
+        document.querySelectorAll('#riwayatTypeChips .pill-btn').forEach(b => b.classList.toggle('active', b.dataset.rwType === 'semua'));
+    }
+    if (tabId === 'profil') ['laporanKategori', 'pdfStartDate', 'pdfEndDate'].forEach(id => {
+        const el = document.getElementById(id);
+        el.value = id === 'laporanKategori' ? 'Semua' : '';
+    });
+    window.scrollTo(0, 0);
+}
+
 function switchTab(tabId, navEl) {
+    resetTampilan(tabId);
     document.querySelectorAll('.app-section').forEach(sec => sec.classList.remove('active'));
     const targetSec = document.getElementById(`section-${tabId}`);
     if (targetSec) targetSec.classList.add('active');
@@ -871,6 +882,9 @@ function switchTab(tabId, navEl) {
 function bukaModalCatat(mode = 'keluar') {
     const modal = document.getElementById('modalCatatTransaksi');
     if (!modal) return;
+    // setiap dibuka atau ganti tab, isian kembali ke awal
+    ['formTransaksi', 'formPemasukan', 'formCatatHutang'].forEach(id => document.getElementById(id).reset());
+    document.getElementById('cdebtStart').value = getTanggalHariIni();
     const today = getTanggalHariIni();
     document.getElementById('tanggal').value = today;
     document.getElementById('incomeTanggal').value = today;
@@ -880,8 +894,6 @@ function bukaModalCatat(mode = 'keluar') {
             document.getElementById(tab).classList.toggle('active', m === mode);
             document.getElementById(form).style.display = m === mode ? 'block' : 'none';
         });
-    const mulai = document.getElementById('cdebtStart');
-    if (!mulai.value) mulai.value = today;
     modal.style.display = 'flex';
 }
 
@@ -918,6 +930,7 @@ function bindEvents() {
         if (typeof window.bukaModalIsiBudget === 'function') window.bukaModalIsiBudget('');
     });
     document.getElementById('qaPindahSaldo')?.addEventListener('click', () => {
+        document.getElementById('formTransferAset').reset();
         document.getElementById('transferDate').value = getTanggalHariIni();
         document.getElementById('modalTransferDompet').style.display = 'flex';
     });
@@ -942,7 +955,6 @@ function bindEvents() {
 
     document.getElementById('dompetTransaksi')?.addEventListener('change', (e) => {
         const selectedId = e.target.value || '';
-        localStorage.setItem('domptLastWallet', selectedId);
         const pockets = typeof window.getCachedPockets === 'function' ? window.getCachedPockets() : [];
         const chosen = pockets.find(p => String(p.id) === String(selectedId));
         if (chosen && chosen.category_id) {

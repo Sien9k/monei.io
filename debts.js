@@ -39,49 +39,17 @@ function jadwalCicilan(d) {
     return hasil;
 }
 
-// Gabungan tagihan per bulan untuk hutang di platform yang sama
-function renderTagihanPlatform() {
-    const wrap = document.getElementById('listTagihanPlatform');
-    const groups = new Map();
-    cachedDebtsList.filter(d => d.direction === 'hutang' && safeFloat(d.remaining) > 0 && d.platform).forEach(d => {
-        const key = d.platform.trim().toLowerCase();
-        if (!groups.has(key)) groups.set(key, { nama: d.platform.trim(), list: [] });
-        groups.get(key).list.push(d);
-    });
-    document.getElementById('daftarPlatform').innerHTML =
-        [...new Set(cachedDebtsList.map(d => d.platform).filter(Boolean))].map(p => `<option value="${escapeHtml(p)}">`).join('');
-    wrap.style.display = activeDebtFilter === 'aktif' ? 'flex' : 'none';
+const namaBulan = (ym) => ym ? new Date(`${ym}-01T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) : 'Tanpa tanggal';
+const rpHutang = (n) => `Rp ${n.toLocaleString('id-ID')}`;
 
-    const bulanIni = getTanggalHariIni().slice(0, 7);
-    const namaBulan = (ym) => ym ? new Date(`${ym}-01T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) : 'Tanpa tanggal';
-    wrap.innerHTML = [...groups.values()].map(g => {
-        const perBulan = new Map();
-        g.list.forEach(d => jadwalCicilan(d).forEach(c => {
-            const ym = c.jatuhTempo.slice(0, 7);
-            if (!perBulan.has(ym)) perBulan.set(ym, []);
-            perBulan.get(ym).push({ ...c, nama: d.name });
-        }));
-        const bulan = [...perBulan.keys()].sort();
-        const sum = (arr) => arr.reduce((a, c) => a + c.sisa, 0);
-        const sekarang = bulan.filter(ym => ym && ym <= bulanIni).reduce((a, ym) => a + sum(perBulan.get(ym)), 0);
-        const berikut = bulan.find(ym => ym > bulanIni) || bulan[0];
-        const judul = sekarang > 0 ? 'Tagihan s/d bulan ini' : `Tagihan ${namaBulan(berikut)}`;
-        const nilai = sekarang > 0 ? sekarang : sum(perBulan.get(berikut) || []);
-        return `
-            <details class="clean-accordion">
-                <summary>
-                    <span>${escapeHtml(g.nama)} <small style="color:var(--text-secondary);">(${g.list.length} hutang)</small><br>
-                    <small style="color:var(--text-secondary);">${judul}</small></span>
-                    <strong style="color:var(--semantic-red);">Rp ${nilai.toLocaleString('id-ID')}</strong>
-                </summary>
-                <div class="accordion-content">
-                    ${bulan.map(ym => `
-                        <div class="detail-line"><b>${namaBulan(ym)}</b><b>Rp ${sum(perBulan.get(ym)).toLocaleString('id-ID')}</b></div>
-                        ${perBulan.get(ym).map(c => `<div class="detail-line"><span>${escapeHtml(c.nama)} (${c.ke}/${c.tenor})</span><span>Rp ${c.sisa.toLocaleString('id-ID')}</span></div>`).join('')}
-                    `).join('')}
-                </div>
-            </details>`;
-    }).join('');
+// Tagihan per bulan untuk sekumpulan hutang
+function jadwalGabungan(list) {
+    const perBulan = new Map();
+    list.forEach(d => jadwalCicilan(d).forEach(c => {
+        const ym = c.jatuhTempo.slice(0, 7);
+        perBulan.set(ym, (perBulan.get(ym) || 0) + c.sisa);
+    }));
+    return [...perBulan.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
 
 async function simpanHutang(prefix, form) {
@@ -133,7 +101,6 @@ function renderListDebts() {
     if (!container) return;
 
     renderDebtSummary();
-    renderTagihanPlatform();
 
     const todayStr = getWibTodayForDebts();
     const filtered = cachedDebtsList.filter(d => {
@@ -155,65 +122,52 @@ function renderListDebts() {
         return;
     }
 
-    container.innerHTML = filtered.map(d => {
-        const isHutang = d.direction === 'hutang';
-        const total = safeFloat(d.total);
-        const rem = safeFloat(d.remaining);
-        const paid = Math.max(0, total - rem);
-        const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100;
-        const isLunas = rem <= 0;
+    // satu baris per platform (hutang dan piutang dipisah)
+    const groups = new Map();
+    filtered.forEach(d => {
+        const nama = (d.platform || d.name).trim();
+        const key = `${d.direction}|${nama.toLowerCase()}`;
+        if (!groups.has(key)) groups.set(key, { nama, isHutang: d.direction === 'hutang', list: [] });
+        groups.get(key).list.push(d);
+    });
+    const lunasView = activeDebtFilter === 'lunas';
 
-        let dueBadge = '';
-        if (d.due_date && !isLunas) {
-            const dueStr = jadwalCicilan(d)[0]?.jatuhTempo || String(d.due_date).substring(0, 10);
-            const isOverdue = dueStr < todayStr;
-            const badgeColor = isOverdue ? 'var(--semantic-red)' : 'var(--text-secondary)';
-            const badgeBg = isOverdue ? 'var(--semantic-red-soft)' : 'var(--surface-muted)';
-            dueBadge = `<span style="display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:99px; font-size:0.7rem; font-weight:700; background:${badgeBg}; color:${badgeColor};">
-                <i class="fa-regular fa-calendar"></i> ${isOverdue ? 'Lewat tempo' : 'Tempo'}: ${dueStr}
-            </span>`;
-        }
+    container.innerHTML = [...groups.values()].map(g => {
+        const nilai = g.list.reduce((s, d) => s + safeFloat(lunasView ? d.total : d.remaining), 0);
+        const jadwal = lunasView ? [] : jadwalGabungan(g.list);
+        const dekat = jadwal[0];
+        const telat = dekat && g.list.some(d => (jadwalCicilan(d)[0]?.jatuhTempo || '9999') < todayStr);
+        const info = lunasView ? 'Lunas' : dekat ? `${telat ? 'Lewat tempo' : namaBulan(dekat[0])}: ${rpHutang(dekat[1])}` : '';
 
-        const actionBtn = isLunas
-            ? `<span style="font-size:0.75rem; font-weight:700; color:var(--accent-primary); background:var(--tint-soft); padding:4px 10px; border-radius:99px;">Lunas</span>`
-            : `<button type="button" class="btn-primary" style="width:auto; min-height:44px; padding:0 14px;" data-debt-action="pay" data-id="${escapeHtml(d.id)}">
-                   ${isHutang ? 'Bayar' : 'Terima'}
-               </button>`;
+        const items = g.list.map(d => {
+            const tempo = jadwalCicilan(d)[0]?.jatuhTempo;
+            return `
+                <div class="debt-item">
+                    <div style="min-width:0; flex:1;">
+                        <div style="font-size:0.8125rem; font-weight:700;">${escapeHtml(d.name)}</div>
+                        <div class="asset-pocket-note">Sisa ${rpHutang(safeFloat(d.remaining))} dari ${rpHutang(safeFloat(d.total))}${d.tenor_bulan ? ` • ${d.tenor_bulan} bln` : ''}${tempo ? ` • tempo ${tempo}` : ''}</div>
+                    </div>
+                    ${lunasView ? '' : `<button type="button" class="btn-ghost" data-debt-action="pay" data-id="${escapeHtml(d.id)}">${g.isHutang ? 'Bayar' : 'Terima'}</button>`}
+                    <button type="button" class="btn-ghost btn-danger-soft asset-icon-btn" data-debt-action="delete" data-id="${escapeHtml(d.id)}" data-name="${escapeHtml(d.name)}" title="Hapus"><i class="fa-solid fa-trash"></i></button>
+                </div>`;
+        }).join('');
 
         return `
-            <div class="card-box" style="display:flex; flex-direction:column; gap:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
-                    <div style="min-width:0; flex:1;">
-                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
-                            <span style="font-size:0.7rem; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:99px; background:${isHutang ? 'var(--semantic-red-soft)' : 'var(--tint-soft)'}; color:${isHutang ? 'var(--semantic-red)' : 'var(--accent-primary)'};">
-                                ${isHutang ? 'Hutang Saya' : 'Piutang'}
-                            </span>
-                            ${dueBadge}
-                        </div>
-                        <div style="font-size:0.9375rem; font-weight:800; color:var(--text-primary);">${escapeHtml(d.name)}</div>
-                        <div style="font-size:0.75rem; color:var(--text-secondary);">${escapeHtml(d.platform || 'Tanpa platform')}${d.tenor_bulan ? ` • ${d.tenor_bulan} bln • Rp ${Math.ceil(total / d.tenor_bulan).toLocaleString('id-ID')}/bln` : ''}</div>
-                        <div style="font-size:0.8125rem; font-weight:700; color:${isHutang ? 'var(--semantic-red)' : 'var(--accent-primary)'}; margin-top:2px; font-variant-numeric:tabular-nums;">
-                            Sisa: Rp ${rem.toLocaleString('id-ID')} <span style="font-size:0.75rem; font-weight:500; color:var(--text-secondary);">/ Rp ${total.toLocaleString('id-ID')}</span>
-                        </div>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:6px;">
-                        ${actionBtn}
-                        <button type="button" class="btn-ghost btn-danger-soft" style="width:44px; padding:0;" data-debt-action="delete" data-id="${escapeHtml(d.id)}" data-name="${escapeHtml(d.name)}" title="Hapus">
-                            <i class="fa-solid fa-trash"></i>
-                        </button>
-                    </div>
+            <details class="clean-accordion debt-row">
+                <summary>
+                    <span class="asset-icon-badge">${artImg(g.isHutang ? 'tagihan' : 'cash')}</span>
+                    <span class="debt-row-text">
+                        <span class="asset-pocket-name">${escapeHtml(g.nama)}</span>
+                        <span class="asset-pocket-note">${g.isHutang ? 'Hutang' : 'Piutang'}${info ? ' • ' + info : ''}</span>
+                    </span>
+                    <strong class="debt-row-total">${rpHutang(nilai)}</strong>
+                </summary>
+                <div class="accordion-content">
+                    ${items}
+                    ${jadwal.length > 1 ? `<div class="asset-pocket-note" style="margin-top:10px; font-weight:700;">Jadwal tagihan</div>`
+                        + jadwal.map(([ym, v]) => `<div class="detail-line"><span>${namaBulan(ym)}</span><span>${rpHutang(v)}</span></div>`).join('') : ''}
                 </div>
-                <div>
-                    <div class="progress-track" style="margin:0 0 4px;">
-                        <div class="progress-fill" style="width:${pct}%; background:${isHutang ? 'var(--semantic-amber)' : 'var(--accent-primary)'};"></div>
-                    </div>
-                    <div style="display:flex; justify-content:space-between; font-size:0.72rem; color:var(--text-secondary);">
-                        <span>Terbayar: Rp ${paid.toLocaleString('id-ID')}</span>
-                        <span>${pct}%</span>
-                    </div>
-                </div>
-            </div>
-        `;
+            </details>`;
     }).join('');
 }
 

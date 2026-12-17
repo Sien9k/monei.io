@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -197,7 +197,7 @@
                     <select id="pocketCategorySelect" class="input-clean"></select>
                 </div>
                 <div class="field">
-                    <label for="pocketGoalAmount">Target (opsional)</label>
+                    <label for="pocketGoalAmount">Target tabungan (opsional, kosongkan jika tidak perlu)</label>
                     <input type="text" id="pocketGoalAmount" class="input-clean calc-input" inputmode="decimal" placeholder="0">
                 </div>
                 <div class="field" id="wrapPocketInitialBalance">
@@ -222,7 +222,11 @@
                     <select id="budgetPocketSelect" class="input-clean" required></select>
                 </div>
                 <div class="field">
-                    <label for="budgetAmount">Nominal Budget (Rp)</label>
+                    <label for="budgetSource">Ambil dana dari (opsional)</label>
+                    <select id="budgetSource" class="input-clean"></select>
+                </div>
+                <div class="field">
+                    <label for="budgetAmount" id="labelBudgetAmount">Nominal Budget (Rp)</label>
                     <input type="text" id="budgetAmount" class="input-clean input-nominal calc-input" inputmode="decimal" placeholder="0" required>
                 </div>
                 <div class="field">
@@ -256,6 +260,7 @@
             </div>
             <div id="detailBody"></div>
             <div class="grid-2" style="margin-top:12px;">
+                <button type="button" id="detailBtnTopup" class="btn-primary" style="grid-column:1 / -1;"><i class="fa-solid fa-plus"></i> Tambah Saldo</button>
                 <button type="button" id="detailBtnBudget" class="btn-primary"><i class="fa-solid fa-bullseye"></i> Budget</button>
                 <button type="button" id="detailBtnTransfer" class="btn-ghost"><i class="fa-solid fa-arrow-right-arrow-left"></i> Transfer</button>
                 <button type="button" id="detailBtnEdit" class="btn-ghost"><i class="fa-solid fa-pen"></i> Edit</button>
@@ -623,7 +628,8 @@
         <!-- 2. TAB KANTONG & ASET BARANG -->
         <section id="section-budget" class="app-section">
             <div class="asset-filter-row" id="assetFilterChips">
-                <button type="button" class="pill-btn active" data-filter="dompet">Dompet</button>
+                <button type="button" class="pill-btn active" data-filter="semua">Semua</button>
+                <button type="button" class="pill-btn" data-filter="dompet">Dompet</button>
                 <button type="button" class="pill-btn" data-filter="aset">Aset</button>
             </div>
 
@@ -723,8 +729,6 @@
                     <i class="fa-solid fa-plus"></i> Catat
                 </button>
             </div>
-
-            <div id="listTagihanPlatform" style="display:flex; flex-direction:column; gap:8px;"></div>
 
             <div id="listDebtsContainer" style="display:flex; flex-direction:column; gap:10px;"></div>
 
@@ -843,8 +847,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
     <!-- Modul Aplikasi Terpisah -->
-    <script src="assets.js"></script>
-    <script src="debts.js"></script>
-    <script src="app.js"></script>
+    <script src="icons.js?v=4"></script>
+    <script src="assets.js?v=4"></script>
+    <script src="debts.js?v=4"></script>
+    <script src="app.js?v=4"></script>
 </body>
 </html>

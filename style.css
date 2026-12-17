@@ -8,11 +8,11 @@
     --surface-muted: #EBF0EC;
     --text-primary: #23302E;
     --text-secondary: #5C6B68;
-    --accent-primary: #336159;
-    --accent-indigo: #0c705e;
+    --accent-primary: #47736B;
+    --accent-indigo: #47736B;
     --tint-soft: #E4EFEC;
     --accent-indigo-soft: #E4EFEC;
-    --semantic-green: #215c4c;
+    --semantic-green: #2F6F5E;
     --semantic-green-soft: #E4EFEC;
     --semantic-amber: #C07F5C;
     --semantic-amber-soft: #F7ECE5;
@@ -30,11 +30,11 @@ body.dark-mode {
     --surface-muted: #222D2B;
     --text-primary: #ECF2F0;
     --text-secondary: #9BB0AC;
-    --accent-primary: #336159;
-    --accent-indigo: #4e9183;
+    --accent-primary: #6FA399;
+    --accent-indigo: #6FA399;
     --tint-soft: rgba(111, 163, 153, 0.16);
     --accent-indigo-soft: rgba(111, 163, 153, 0.16);
-    --semantic-green: #215c4c;
+    --semantic-green: #68B8A2;
     --semantic-green-soft: rgba(104, 184, 162, 0.16);
     --semantic-amber: #D99B78;
     --semantic-amber-soft: rgba(217, 155, 120, 0.16);
@@ -737,3 +737,20 @@ body.keypad-open .keypad { display: grid; }
 body.keypad-open { padding-bottom: 300px; }
 body.keypad-open .jago-modal-backdrop { padding-bottom: 284px; }
 body.keypad-open .jago-modal-sheet { max-height: calc(100dvh - 296px); }
+
+/* ===== v3 ===== */
+.asset-icon-badge { width: 48px; height: 48px; flex-shrink: 0; border-radius: 14px; display: flex; }
+.detail-head .asset-icon-badge { width: 60px; height: 60px; }
+
+/* tab Dompet: warna lebih lembut */
+#section-budget .btn-primary, #section-budget .pill-btn.active { background: var(--tint-soft); color: var(--accent-primary); border: 1px solid transparent; }
+#section-budget .asset-progress-fill { opacity: 0.55; }
+#section-budget .asset-progress-track { height: 6px; }
+#section-budget .asset-pocket-name, #section-budget .asset-pocket-balance, #section-budget .asset-summary-total { font-weight: 700; }
+
+/* daftar hutang memanjang */
+.debt-row summary { gap: 10px; }
+.debt-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.debt-row-text .asset-pocket-note { margin-top: 1px; font-weight: 500; }
+.debt-row-total { font-size: 0.875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.debt-item { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }

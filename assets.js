@@ -6,7 +6,7 @@ let cachedAssetsList = [];
 let cachedTransfersList = [];
 let cachedFixedAssetsList = [];
 let cachedBudgetTxs = [];
-let activeAssetFilter = 'dompet'; // 'dompet' | 'aset'
+let activeAssetFilter = 'semua'; // 'semua' | 'dompet' | 'aset'
 let isAssetBalanceHidden = true;
 let detailTarget = null;          // { type: 'pocket' | 'fixed', id }
 let pendingImage = { pocket: null, fixed: null };
@@ -68,7 +68,7 @@ function visualHtml(item, fallbackIcon) {
     if (img.startsWith('data:image/')) {
         return `<div class="asset-icon-badge"><img src="${escapeHtml(img)}" alt="" class="asset-img"></div>`;
     }
-    return `<div class="asset-icon-badge asset-icon-tint"><i class="fa-solid ${escapeHtml(item.icon || fallbackIcon)}"></i></div>`;
+    return `<div class="asset-icon-badge">${artImg(artKey(item, fallbackIcon === 'fa-box-open' ? 'barang' : 'dompet'))}</div>`;
 }
 
 // Perkecil gambar jadi 128x128 agar ringan disimpan di database
@@ -138,17 +138,18 @@ function renderListAset() {
     const container = document.getElementById('listAsetContainer');
     if (!container) return;
     const aset = activeAssetFilter === 'aset';
-    const list = cachedAssetsList.filter(p => isAset(p) === aset);
+    const semua = activeAssetFilter === 'semua';
+    const list = cachedAssetsList.filter(p => semua || isAset(p) === aset);
     const barang = cachedFixedAssetsList.reduce((s, f) => s + safeFloat(f.value), 0);
     const total = list.reduce((s, p) => s + getEffectiveAssetBalance(p), 0) + (aset ? barang : 0);
     const reserved = list.reduce((s, p) => s + (infoBudget(p, cachedBudgetTxs)?.reserved || 0), 0);
 
-    document.getElementById('labelTotalKantong').textContent = aset ? 'Total Nilai Aset' : 'Total Saldo Dompet';
+    document.getElementById('labelTotalKantong').textContent = semua ? 'Total Semua Saldo' : aset ? 'Total Nilai Aset' : 'Total Saldo Dompet';
     const totalEl = document.getElementById('totalSaldoAsetDisplay');
     totalEl.textContent = rupiah(total);
     totalEl.classList.toggle('hidden-amount', isAssetBalanceHidden);
     document.getElementById('totalCountAsetBadge').textContent =
-        `${list.length + (aset ? cachedFixedAssetsList.length : 0)} ${aset ? 'Aset' : 'Dompet'}`;
+        `${list.length + (aset ? cachedFixedAssetsList.length : 0)} ${aset ? 'Aset' : semua ? 'Kantong' : 'Dompet'}`;
 
     const info = document.getElementById('dompetBudgetInfo');
     info.style.display = aset ? 'none' : 'block';
@@ -243,7 +244,7 @@ function renderRiwayatTransfer() {
 function bukaModalKantong(pocketId = null) {
     const p = pocketId ? cachedAssetsList.find(i => String(i.id) === String(pocketId)) : null;
     if (pocketId && !p) return;
-    const grup = p ? (p.grup || 'dompet') : activeAssetFilter;
+    const grup = p ? (p.grup || 'dompet') : (activeAssetFilter === 'aset' ? 'aset' : 'dompet');
     document.getElementById('formKantongModal').reset();
     document.getElementById('editPocketId').value = p?.id || '';
     document.getElementById('modalKantongTitle').textContent = p ? `Edit: ${p.name}` : (grup === 'aset' ? 'Tambah Aset Investasi' : 'Tambah Dompet');
@@ -299,7 +300,20 @@ function isiFormBudget() {
     document.getElementById('budgetDuration').value = b ? 'custom' : '1';
     document.getElementById('budgetEndDate').value = b ? b.end : '';
     document.getElementById('btnHapusBudget').style.display = b ? '' : 'none';
+    document.getElementById('budgetSource').innerHTML = '<option value="">Saldo dompet ini</option>' + cachedAssetsList
+        .filter(a => !isAset(a) && String(a.id) !== String(p?.id))
+        .map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${rupiah(getEffectiveAssetBalance(a))})</option>`).join('');
+    document.getElementById('labelBudgetAmount').textContent = 'Nominal Budget (Rp)';
     hitungAkhirBudget();
+}
+
+// Dengan sumber dana: nominal ditransfer lalu DITAMBAHKAN ke budget yang aktif
+function gantiSumberBudget() {
+    const isi = !!document.getElementById('budgetSource').value;
+    const p = cachedAssetsList.find(i => String(i.id) === document.getElementById('budgetPocketSelect').value);
+    const b = p ? infoBudget(p, cachedBudgetTxs) : null;
+    document.getElementById('labelBudgetAmount').textContent = isi ? 'Nominal Isi (Rp)' : 'Nominal Budget (Rp)';
+    document.getElementById('budgetAmount').value = !isi && b ? Math.round(b.amount).toLocaleString('id-ID') : '';
 }
 
 async function bukaModalIsiBudget(pocketId = '') {
@@ -344,6 +358,7 @@ function bukaDetail(type, id) {
     if (!pocket && item.notes) html += `<div class="detail-line"><span>Catatan</span><b>${escapeHtml(item.notes)}</b></div>`;
     document.getElementById('detailBody').innerHTML = html;
 
+    document.getElementById('detailBtnTopup').style.display = pocket && !isAset(item) ? '' : 'none';
     document.getElementById('detailBtnBudget').style.display = pocket && !isAset(item) ? '' : 'none';
     document.getElementById('detailBtnTransfer').style.display = pocket ? '' : 'none';
     document.getElementById('modalDetail').style.display = 'flex';
@@ -377,9 +392,11 @@ function initAssetEvents() {
     $('btnOpenModalFixedAsset').addEventListener('click', () => bukaModalFixedAsset(null));
     $('btnOpenModalIsiBudget').addEventListener('click', () => bukaModalIsiBudget(''));
     $('budgetPocketSelect').addEventListener('change', isiFormBudget);
+    $('budgetSource').addEventListener('change', gantiSumberBudget);
     $('budgetDuration').addEventListener('change', hitungAkhirBudget);
     $('budgetEndDate').addEventListener('change', hitungAkhirBudget);
     $('btnQuickTransferHeader').addEventListener('click', () => {
+        $('formTransferAset').reset();
         $('transferDate').value = getTanggalHariIni();
         $('modalTransferDompet').style.display = 'flex';
     });
@@ -392,9 +409,16 @@ function initAssetEvents() {
         const c = e.target.closest('[data-fixed-id]');
         if (c) bukaDetail('fixed', c.dataset.fixedId);
     });
+    $('detailBtnTopup').addEventListener('click', () => {
+        $('modalDetail').style.display = 'none';
+        bukaModalCatat('masuk');
+        $('incomeDompetSelect').value = detailTarget.id;
+        $('incomePocketSelect').value = 'Tambah saldo';
+    });
     $('detailBtnBudget').addEventListener('click', () => { $('modalDetail').style.display = 'none'; bukaModalIsiBudget(detailTarget.id); });
     $('detailBtnTransfer').addEventListener('click', () => {
         $('modalDetail').style.display = 'none';
+        $('formTransferAset').reset();
         $('transferFromAsset').value = detailTarget.id;
         $('transferDate').value = getTanggalHariIni();
         $('modalTransferDompet').style.display = 'flex';
@@ -494,10 +518,24 @@ function initAssetEvents() {
         const b = infoBudget(p, cachedBudgetTxs);
         // mengubah budget yang masih aktif tidak mengulang hitungan pemakaian
         const start = b ? b.start : today;
-        const sisaBaru = amount - (b ? b.spent : 0);
-        if (sisaBaru > getEffectiveAssetBalance(p)) return showToast('Sisa budget melebihi saldo dompet.', 'warning');
-        await runWithLock('budget', $('btnSubmitFillBudget'), () =>
-            simpanBudget(id, { bud_amount: amount, bud_start: start, bud_end: end }, 'Budget disimpan.'));
+        const sumber = cachedAssetsList.find(i => String(i.id) === $('budgetSource').value);
+        const total = sumber ? (b ? b.amount : 0) + amount : amount;
+        const sisaBaru = total - (b ? b.spent : 0);
+        const saldoNanti = getEffectiveAssetBalance(p) + (sumber ? amount : 0);
+        if (sumber && amount > getEffectiveAssetBalance(sumber)) return showToast('Saldo sumber dana tidak cukup.', 'warning');
+        if (sisaBaru > saldoNanti) return showToast('Sisa budget melebihi saldo dompet.', 'warning');
+        await runWithLock('budget', $('btnSubmitFillBudget'), async () => {
+            if (sumber) {
+                const key = getStickyRequestKey('fill', `${sumber.id}|${id}|${amount}|${end}`);
+                const { error } = await supabaseClient.rpc('rpc_transfer_asset', {
+                    p_from_asset_id: sumber.id, p_to_asset_id: id, p_amount: amount,
+                    p_transfer_date: today, p_notes: 'Isi budget', p_request_key: key
+                });
+                if (error) return showToast('Gagal memindahkan dana: ' + error.message, 'error');
+                clearStickyRequestKey('fill');
+            }
+            await simpanBudget(id, { bud_amount: total, bud_start: start, bud_end: end }, 'Budget disimpan.');
+        });
     });
     $('btnHapusBudget').addEventListener('click', async () => {
         const id = $('budgetPocketSelect').value;
