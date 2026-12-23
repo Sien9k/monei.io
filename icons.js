@@ -2,28 +2,27 @@
 // DOMPT — ICONS.JS (ilustrasi ikon dompet & aset, dipilih sesuai kategori)
 // ============================================================================
 const ART = (() => {
-    const wrap = (c1, c2, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><circle cx="52" cy="10" r="20" fill="#fff" opacity=".28"/><ellipse cx="32" cy="52" rx="20" ry="3.5" fill="#23302E" opacity=".12"/>${body}</svg>`;
-    const wheel = (x, y) => `<circle cx="${x}" cy="${y}" r="7" fill="#3E4C59"/><circle cx="${x}" cy="${y}" r="3" fill="#E6ECF0"/>`;
-    const bar = (x, y) => `<path d="M${x + 4} ${y}h14l4 11H${x}z" fill="#F4C24F"/><path d="M${x + 4} ${y}h14l1 3H${x + 3}z" fill="#FFE39A"/>`;
+    const ikon = (latar, warna, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="14" fill="${latar}"/><g transform="translate(12 12)" fill="none" stroke="${warna}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
+    const roda = '<circle cx="6.5" cy="17" r="2"/><circle cx="17.5" cy="17" r="2"/>';
     return {
-        bank: wrap('#E3EEFB', '#C4DAF4', '<path d="M32 11 52 23H12z" fill="#4E7FB8"/><g fill="#fff"><rect x="16" y="26" width="6" height="18" rx="1.5"/><rect x="29" y="26" width="6" height="18" rx="1.5"/><rect x="42" y="26" width="6" height="18" rx="1.5"/></g><rect x="12" y="45" width="40" height="6" rx="2" fill="#4E7FB8"/><circle cx="32" cy="19" r="2.5" fill="#FFE39A"/>'),
-        ewallet: wrap('#EEE8FB', '#D8CCF3', '<rect x="19" y="10" width="26" height="42" rx="6" fill="#7A68B5"/><rect x="22" y="15" width="20" height="30" rx="2" fill="#fff"/><rect x="25" y="23" width="14" height="10" rx="3" fill="#A796DA"/><circle cx="35" cy="28" r="2" fill="#FFE39A"/><circle cx="32" cy="48.5" r="1.8" fill="#fff"/>'),
-        cash: wrap('#E4F3E6', '#C5E4CB', '<rect x="14" y="17" width="38" height="23" rx="4" fill="#8FC79B" transform="rotate(-9 33 28)"/><rect x="11" y="25" width="40" height="24" rx="4" fill="#4F9A68"/><circle cx="31" cy="37" r="7" fill="#DDF0E1"/><circle cx="17" cy="37" r="2" fill="#DDF0E1"/><circle cx="45" cy="37" r="2" fill="#DDF0E1"/>'),
-        bibit: wrap('#E6F5E9', '#C3E6CE', '<path d="M20 38h24l-3 13H23z" fill="#C98A62"/><rect x="18" y="35" width="28" height="6" rx="2" fill="#DDA27C"/><path d="M32 36V21" stroke="#3F8A57" stroke-width="3.5" stroke-linecap="round"/><path d="M32 27C20 29 15 21 15 15c10-1 17 3 17 12z" fill="#58AD72"/><path d="M32 22c0-9 7-13 17-12 0 8-6 15-17 12z" fill="#7BC58D"/>'),
-        emas: wrap('#FFF6DC', '#F8E3A6', `<g stroke="#C9922A" stroke-width="1">${bar(10, 37)}${bar(32, 37)}${bar(21, 24)}</g><path d="M47 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff"/>`),
-        saham: wrap('#E2F2F3', '#BFE0E3', '<g fill="#6BAEB6"><rect x="13" y="36" width="9" height="14" rx="2"/><rect x="27" y="29" width="9" height="21" rx="2"/><rect x="41" y="21" width="9" height="29" rx="2"/></g><path d="M13 29 27 20l9 5 14-14" fill="none" stroke="#2F6F78" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 11h9v9" fill="none" stroke="#2F6F78" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>'),
-        tabungan: wrap('#FCE9EF', '#F6CEDB', '<rect x="19" y="40" width="6" height="11" rx="2" fill="#D9819B"/><rect x="39" y="40" width="6" height="11" rx="2" fill="#D9819B"/><ellipse cx="31" cy="34" rx="19" ry="14" fill="#EC9DB3"/><circle cx="47" cy="34" r="8" fill="#F3B5C6"/><circle cx="45" cy="34" r="1.5" fill="#A64F6B"/><circle cx="50" cy="34" r="1.5" fill="#A64F6B"/><path d="M36 22l8-5 1 10z" fill="#D9819B"/><circle cx="39" cy="29" r="1.8" fill="#4A2A35"/><circle cx="27" cy="13" r="6" fill="#F4C24F"/><rect x="21" y="23" width="12" height="3" rx="1.5" fill="#A64F6B"/>'),
-        brankas: wrap('#E8ECF0', '#CDD5DD', '<rect x="12" y="13" width="40" height="37" rx="5" fill="#64778A"/><rect x="17" y="18" width="30" height="27" rx="3" fill="#8598AA"/><circle cx="32" cy="31.5" r="8" fill="#E6ECF0"/><path d="M32 25v13M25.5 31.5h13" stroke="#64778A" stroke-width="2"/>'),
-        dompet: wrap('#E4EFEC', '#C6E0DA', '<rect x="17" y="13" width="28" height="16" rx="3" fill="#8FC79B" transform="rotate(-8 31 21)"/><rect x="11" y="21" width="42" height="30" rx="7" fill="#47736B"/><rect x="36" y="30" width="19" height="13" rx="5" fill="#6FA399"/><circle cx="43" cy="36.500" r="2.800" fill="#F4C24F"/>'),
-        belanja: wrap('#FBEDE4', '#F4D6C2', '<path d="M23 26v-5a9 9 0 0 1 18 0v5" fill="none" stroke="#A86643" stroke-width="3.5"/><path d="M15 24h34l-3 27H18z" fill="#D9926C"/><circle cx="32" cy="37" r="5" fill="#FBEDE4"/>'),
-        makan: wrap('#FFF0DC', '#FADBAE', '<path d="M11 32h42a21 18 0 0 1-42 0z" fill="#D9823F"/><path d="M15 32a17 12 0 0 1 34 0z" fill="#FFF7EA"/><g stroke="#C9922A" stroke-width="3" fill="none" stroke-linecap="round"><path d="M25 14c-4 4 4 5 0 10M36 11c-4 4 4 6 0 11"/></g>'),
-        transport: wrap('#E6EEF9', '#CADAF0', '<rect x="17" y="13" width="23" height="38" rx="4" fill="#5C7FB0"/><rect x="21" y="18" width="15" height="11" rx="2" fill="#E6EEF9"/><path d="M40 27h5v16a3 3 0 0 0 6 0V23l-6-6" fill="none" stroke="#3E5A83" stroke-width="3" stroke-linecap="round"/>'),
-        tagihan: wrap('#F0ECFA', '#DBD3F0', '<path d="M18 11h28v40l-5-3-4 3-5-3-5 3-4-3-5 3z" fill="#fff"/><g stroke="#8A7BC0" stroke-width="3" stroke-linecap="round"><path d="M24 20h16M24 27h16M24 34h9"/></g><circle cx="42" cy="39" r="6" fill="#F4C24F"/>'),
-        motor: wrap('#FCE8E5', '#F5CCC5', `<path d="M17 41 27 28h12l8 13H34z" fill="#C8584B"/><path d="M38 28l-3-9h8" fill="none" stroke="#3E4C59" stroke-width="3" stroke-linecap="round"/><rect x="21" y="25" width="15" height="5" rx="2.500" fill="#3E4C59"/>${wheel(17, 43)}${wheel(47, 43)}`),
-        mobil: wrap('#E2F0FA', '#C2DFF2', `<path d="M17 31l5-11h19l7 11z" fill="#3F7FAE"/><path d="M22 30l3-7h7v7zm12-7h6l4 7H34z" fill="#E2F0FA"/><rect x="10" y="29" width="44" height="14" rx="6" fill="#4F96C7"/>${wheel(20, 43)}${wheel(44, 43)}`),
-        laptop: wrap('#E9EDF2', '#D0D8E2', '<rect x="16" y="15" width="32" height="25" rx="3" fill="#4C5B6B"/><rect x="19" y="18" width="26" height="19" rx="1" fill="#8FC3E8"/><path d="M9 42h46l-3 7H12z" fill="#7C8B9B"/><rect x="27" y="42" width="10" height="2.500" rx="1" fill="#E9EDF2"/>'),
-        rumah: wrap('#E8F4EC', '#CBE6D5', '<path d="M17 29h30v22H17z" fill="#fff"/><path d="M10 31 32 12l22 19z" fill="#C8695A"/><rect x="27" y="37" width="10" height="14" rx="2" fill="#7B5B47"/><rect x="39" y="34" width="6" height="6" fill="#8FC3E8"/>'),
-        barang: wrap('#F6EEE3', '#E9D9C2', '<path d="M32 14l20 9-20 9-20-9z" fill="#E2B57F"/><path d="M12 23l20 9v20l-20-9z" fill="#C8935B"/><path d="M52 23l-20 9v20l20-9z" fill="#A97846"/>')
+        bank: ikon('#E8F0FE', '#2457C5', '<path d="M3 9l9-6 9 6zM5 12v6M10 12v6M14 12v6M19 12v6M3 21h18"/>'),
+        ewallet: ikon('#F1ECFE', '#6941C6', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10.5 18.5h3M9.5 10l2 2 3.5-4"/>'),
+        cash: ikon('#E6F6EC', '#1F7A45', '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5.5 12h.01M18.5 12h.01"/>'),
+        bibit: ikon('#E3F7F1', '#0F7A63', '<path d="M12 21v-9M12 14C7 14 4 11 4 6c5 0 8 3 8 8zM12 12c0-5 3-8 8-8 0 5-3 8-8 8zM7 21h10"/>'),
+        emas: ikon('#FFF4D1', '#946200', '<path d="M8.5 6h7l2 6h-11zM3.5 14h7l2 6h-11zM13.5 14h7l2 6h-11z"/>'),
+        saham: ikon('#E2F5F8', '#0B7C90', '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'),
+        tabungan: ikon('#FDECF2', '#B3365F', '<path d="M19 9c1 1 1.500 2 1.700 3H22v3h-2l-2 3v3h-3v-2h-4v2H8v-3c-2-1-4-3-4-6 0-3.500 3-6 7.500-6 2 0 3.500.3 5 1L20 4zM15.500 11h.01"/>'),
+        brankas: ikon('#ECEFF3', '#475467', '<rect x="3" y="3" width="18" height="16" rx="2.500"/><circle cx="12" cy="11" r="3.500"/><path d="M12 7.500v2M6 19v2M18 19v2"/>'),
+        dompet: ikon('#E2F5F8', '#0B7C90', '<path d="M19 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2H5a2 2 0 0 1-2-2M16.500 14h.01"/>'),
+        belanja: ikon('#FCEEE6', '#A5501F', '<path d="M5 8h14l-1 13H6zM9 10V7a3 3 0 0 1 6 0v3"/>'),
+        makan: ikon('#FFF0E0', '#A85500', '<path d="M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21V3c-3 2-4 5-4 9h4"/>'),
+        transport: ikon('#E8EEFC', '#3A55A4', '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M8 7h4M15 11h2a2 2 0 0 1 2 2v3a1.500 1.500 0 0 0 3 0V9l-3-3"/>'),
+        tagihan: ikon('#F1ECFE', '#6941C6', '<path d="M5 3h14v18l-2.300-1.500L14.300 21 12 19.500 9.700 21l-2.400-1.500L5 21zM9 8h6M9 12h6M9 16h3"/>'),
+        motor: ikon('#FDECEA', '#B42318', `${roda}<path d="M6.500 17l4-6h5l2 6M9 11H6M14 11l-1.500-5H16"/>`),
+        mobil: ikon('#E6F2FB', '#1D6299', '<path d="M4 17v-5l2-5h12l2 5v5zM4 12h16M7 17v2M17 17v2M7.500 14.500h.01M16.500 14.500h.01"/>'),
+        laptop: ikon('#ECEFF3', '#475467', '<rect x="4" y="5" width="16" height="11" rx="1.500"/><path d="M2 19h20"/>'),
+        rumah: ikon('#E6F6EC', '#1F7A45', '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>'),
+        barang: ikon('#F6EFE4', '#85591C', '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>')
     };
 })();
 

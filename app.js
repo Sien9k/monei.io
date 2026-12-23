@@ -206,7 +206,10 @@ function initCalcKeypad() {
         e.target.querySelectorAll?.('.calc-input').forEach(hitungOtomatis);
     }, true);
     document.addEventListener('input', (e) => {
-        if (e.target.classList?.contains('calc-input')) formatRupiahRealtime(e.target);
+        if (!e.target.classList?.contains('calc-input')) return;
+        // jangan format saat titik mungkin dipakai sebagai desimal ("1.5jt")
+        if (e.inputType?.startsWith('insert') && /\.\d{0,2}$/.test(e.target.value)) return;
+        formatRupiahRealtime(e.target);
     });
     document.addEventListener('focusout', (e) => {
         if (e.target.classList?.contains('calc-input')) hitungOtomatis(e.target);
@@ -253,6 +256,18 @@ function initCalcKeypad() {
         if (/^[\d.]*$/.test(v)) formatRupiahRealtime(active);
     });
 }
+
+// Supabase membatasi jumlah baris per permintaan, jadi ambil bertahap sampai habis.
+async function ambilSemua(buatQuery) {
+    const semua = [];
+    for (;;) {
+        const { data, error } = await buatQuery().order('id').range(semua.length, semua.length + 999);
+        if (error) return { data: null, error };
+        if (!data?.length) return { data: semua, error: null };
+        semua.push(...data);
+    }
+}
+window.ambilSemua = ambilSemua;
 
 async function getCurrentUserId() {
     const { data: { session } } = await supabaseClient.auth.getSession();
@@ -413,7 +428,7 @@ async function muatDropdownDompet() {
         const buildPocketOpts = (placeholder, semua = false) => {
             let html = `<option value="">${placeholder}</option>`;
             (data || []).filter(a => semua || a.grup !== 'aset').forEach(a => {
-                html += `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (Rp ${safeFloat(a.balance).toLocaleString('id-ID')})</option>`;
+                html += `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (Rp\u00a0${safeFloat(a.balance).toLocaleString('id-ID')})</option>`;
             });
             return html;
         };
@@ -443,11 +458,11 @@ async function updateDashboardBalance() {
         if (assetsRes.error) throw assetsRes.error;
         const dompet = (assetsRes.data || []).filter(p => p.grup !== 'aset');
 
-        const dari = dompet.filter(p => safeFloat(p.bud_amount) > 0 && p.bud_start)
+        const dari = dompet.filter(window.punyaBudget)
             .map(p => String(p.bud_start).slice(0, 10))
             .concat(sevenDaysAgoStr).sort()[0];
-        const txRes = await supabaseClient.from('transactions').select('asset_id, amount, transaction_date')
-            .eq('user_id', userId).gte('transaction_date', dari).lte('transaction_date', todayStr);
+        const txRes = await ambilSemua(() => supabaseClient.from('transactions').select('asset_id, amount, transaction_date')
+            .eq('user_id', userId).gte('transaction_date', dari).lte('transaction_date', todayStr));
         if (txRes.error) throw txRes.error;
         const semuaTx = txRes.data || [];
 
@@ -464,7 +479,7 @@ async function updateDashboardBalance() {
         // jatah hari ini = (sisa + yang sudah dipakai hari ini) / sisa hari
         const batasAmanHarian = Math.round(budgets.reduce((s, x) => {
             const hariIni = semuaTx.filter(t => String(t.asset_id) === x.id && tgl(t) === todayStr).reduce((a, t) => a + safeFloat(t.amount), 0);
-            return s + (x.b.remaining > 0 ? (x.b.remaining + hariIni) / x.b.daysLeft : 0);
+            return s + (x.b.remaining + hariIni) / x.b.daysLeft;
         }, 0));
 
         const saldoDompet = dompet.reduce((s, p) => s + window.getEffectiveAssetBalance(p), 0);
@@ -473,26 +488,27 @@ async function updateDashboardBalance() {
         const sisaBudget = budgets.reduce((s, x) => s + x.b.remaining, 0);
         const bebas = saldoDompet - budgets.reduce((s, x) => s + x.b.reserved, 0);
         const terpakaiPct = totalBudget > 0 ? Math.min(100, Math.round((terpakai / totalBudget) * 100)) : 0;
-        const rp = (n) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
+        const sisaPct = totalBudget > 0 ? 100 - terpakaiPct : 0;
+        const rp = (n) => `Rp\u00a0${Math.round(n).toLocaleString('id-ID')}`;
 
         document.getElementById('total-balance').textContent = rp(saldoDompet);
-        document.getElementById('total-modal-info').textContent = totalBudget ? `Sisa budget: ${rp(sisaBudget)} dari ${rp(totalBudget)}` : 'Belum ada budget aktif';
-        document.getElementById('total-persen-info').textContent = `Terpakai ${terpakaiPct}%`;
+        document.getElementById('total-modal-info').textContent = totalBudget ? `Sisa ${rp(sisaBudget)} dari ${rp(totalBudget)}` : 'Belum ada budget aktif';
+        document.getElementById('total-persen-info').textContent = `Tersisa ${sisaPct}%`;
         const fillEl = document.getElementById('total-progress-fill');
-        fillEl.style.width = `${terpakaiPct}%`;
-        fillEl.style.background = terpakaiPct >= 90 ? 'var(--semantic-red)' : terpakaiPct >= 75 ? 'var(--semantic-amber)' : 'var(--accent-primary)';
+        fillEl.style.width = `${sisaPct}%`;
+        fillEl.style.background = sisaPct <= 10 ? 'var(--semantic-red)' : sisaPct <= 25 ? 'var(--yellow)' : 'var(--accent-primary)';
         document.getElementById('period-info').textContent = `Saldo bebas (di luar budget): ${rp(bebas)}`;
 
         const todayEl = document.getElementById('kpiTodaySpent');
-        if (todayEl) todayEl.textContent = `Rp ${pengeluaranHariIni.toLocaleString('id-ID')}`;
+        if (todayEl) todayEl.textContent = `Rp\u00a0${pengeluaranHariIni.toLocaleString('id-ID')}`;
         const safeEl = document.getElementById('kpiSafeDaily');
-        if (safeEl) safeEl.textContent = `Rp ${batasAmanHarian.toLocaleString('id-ID')}`;
+        if (safeEl) safeEl.textContent = `Rp\u00a0${batasAmanHarian.toLocaleString('id-ID')}`;
         const daysSubEl = document.getElementById('kpiDaysLeftSub');
         if (daysSubEl) daysSubEl.textContent = budgets.length ? 'Dari budget' : 'Belum ada budget';
         const avgEl = document.getElementById('kpiAvg7Days');
-        if (avgEl) avgEl.textContent = `Rp ${rataRata7Hari.toLocaleString('id-ID')}`;
+        if (avgEl) avgEl.textContent = `Rp\u00a0${rataRata7Hari.toLocaleString('id-ID')}`;
         const tot7El = document.getElementById('kpi7DaysTotal');
-        if (tot7El) tot7El.textContent = `7 Hr: Rp ${total7Hari.toLocaleString('id-ID')}`;
+        if (tot7El) tot7El.textContent = `7 Hr: Rp\u00a0${total7Hari.toLocaleString('id-ID')}`;
 
         const badgeEl = document.getElementById('kpiHealthBadge');
         if (badgeEl) {
@@ -542,7 +558,7 @@ function renderGrafik7HariDenganGarisBatas(txs7, batasAmanHarian) {
     }
 
     const limitLineData = labels.map(() => batasAmanHarian);
-    const barColors = values.map(v => (batasAmanHarian > 0 && v > batasAmanHarian) ? '#C07F5C' : '#47736B');
+    const barColors = values.map(v => (batasAmanHarian > 0 && v > batasAmanHarian) ? '#F2B705' : '#0E8CA3');
 
     if (chartKpiBarInstance) chartKpiBarInstance.destroy();
     chartKpiBarInstance = new Chart(canvas, {
@@ -561,7 +577,7 @@ function renderGrafik7HariDenganGarisBatas(txs7, batasAmanHarian) {
                     type: 'line',
                     label: 'Batas Aman',
                     data: limitLineData,
-                    borderColor: '#A4483F',
+                    borderColor: '#E09F00',
                     borderWidth: 1.5,
                     borderDash: [4, 4],
                     pointRadius: 0,
@@ -583,7 +599,7 @@ function renderGrafik7HariDenganGarisBatas(txs7, batasAmanHarian) {
     const summaryEl = document.getElementById('kpi7DaysSummary');
     if (summaryEl) {
         summaryEl.textContent = batasAmanHarian > 0
-            ? `Garis putus-putus merah menunjukkan batas aman Rp ${batasAmanHarian.toLocaleString('id-ID')}/hari.`
+            ? `Garis putus-putus merah menunjukkan batas aman Rp\u00a0${batasAmanHarian.toLocaleString('id-ID')}/hari.`
             : 'Atur budget di salah satu dompet untuk mengaktifkan batas aman harian.';
     }
 }
@@ -618,7 +634,7 @@ async function muatMiniTransaksiHariIni() {
                         <div style="font-size:0.85rem; font-weight:700;">${catName}${noteText}</div>
                         <div style="font-size:0.75rem; color:var(--text-secondary);">${pocketName}</div>
                     </div>
-                    <strong style="font-size:0.85rem; color:var(--semantic-red); font-variant-numeric:tabular-nums;">-Rp ${safeFloat(tx.amount).toLocaleString('id-ID')}</strong>
+                    <strong style="font-size:0.85rem; color:var(--semantic-red); font-variant-numeric:tabular-nums;">-Rp\u00a0${safeFloat(tx.amount).toLocaleString('id-ID')}</strong>
                 </div>
             `;
         }).join('');
@@ -645,10 +661,10 @@ async function muatRiwayatGabungan() {
     try {
         const userId = await getCurrentUserId();
         const [txRes, incRes, payRes, trfRes, debtsRes] = await Promise.all([
-            supabaseClient.from('transactions').select('*').eq('user_id', userId).gte('transaction_date', startDate).lte('transaction_date', endDate),
-            supabaseClient.from('incomes').select('*').eq('user_id', userId).gte('income_date', startDate).lte('income_date', endDate),
-            supabaseClient.from('debt_payments').select('*').eq('user_id', userId).gte('paid_on', startDate).lte('paid_on', endDate),
-            supabaseClient.from('asset_transfers').select('*').eq('user_id', userId).gte('transfer_date', startDate).lte('transfer_date', endDate),
+            ambilSemua(() => supabaseClient.from('transactions').select('*').eq('user_id', userId).gte('transaction_date', startDate).lte('transaction_date', endDate)),
+            ambilSemua(() => supabaseClient.from('incomes').select('*').eq('user_id', userId).gte('income_date', startDate).lte('income_date', endDate)),
+            ambilSemua(() => supabaseClient.from('debt_payments').select('*').eq('user_id', userId).gte('paid_on', startDate).lte('paid_on', endDate)),
+            ambilSemua(() => supabaseClient.from('asset_transfers').select('*').eq('user_id', userId).gte('transfer_date', startDate).lte('transfer_date', endDate)),
             supabaseClient.from('debts').select('id, name, direction').eq('user_id', userId)
         ]);
 
@@ -743,46 +759,36 @@ function renderFilteredHistory() {
         .reduce((s, i) => s + i.amount, 0);
 
     if (countEl) countEl.textContent = `${filtered.length} aktivitas`;
-    if (totalEl) totalEl.textContent = `Keluar: Rp ${totalKeluar.toLocaleString('id-ID')}`;
+    if (totalEl) totalEl.textContent = `Keluar: Rp\u00a0${totalKeluar.toLocaleString('id-ID')}`;
 
     if (filtered.length === 0) {
         container.innerHTML = `<p style="font-size:0.8125rem; color:var(--text-secondary); text-align:center; padding:18px 0;">Tidak ada aktivitas yang cocok.</p>`;
         return;
     }
 
+    const hariIni = getTanggalHariIni();
+    const kemarin = tambahHari(hariIni, -1);
+    let hari = '';
     container.innerHTML = filtered.map(item => {
-        let sign = '-';
-        let color = 'var(--semantic-red)';
-        if (item.type === 'masuk') {
-            sign = '+';
-            color = 'var(--accent-primary)';
-        } else if (item.type === 'hutang') {
-            sign = item.isNegative ? '-' : '+';
-            color = item.isNegative ? 'var(--semantic-red)' : 'var(--accent-primary)';
-        } else if (item.type === 'transfer') {
-            sign = '↔ ';
-            color = 'var(--text-secondary)';
+        let judul = '';
+        if (item.date !== hari) {
+            hari = item.date;
+            const label = hari === hariIni ? 'Hari ini' : hari === kemarin ? 'Kemarin' : tglPendek(hari);
+            judul = `<div class="hari-judul">${label}</div>`;
         }
-
-        const editDeleteActions = item.type === 'keluar'
-            ? `<div style="display:flex; gap:4px; margin-left:6px;">
-                   <button type="button" class="btn-ghost asset-icon-btn" data-tx-edit="${escapeHtml(item.id)}" title="Edit"><i class="fa-solid fa-pen"></i></button>
-                   <button type="button" class="btn-ghost btn-danger-soft asset-icon-btn" data-tx-del="${escapeHtml(item.id)}" title="Hapus"><i class="fa-solid fa-trash"></i></button>
-               </div>`
-            : '';
-
-        return `
-            <div class="tx-row-item">
-                <div style="min-width:0; flex:1;">
-                    <div style="font-size:0.85rem; font-weight:700;">${escapeHtml(item.title)}</div>
-                    <div style="font-size:0.74rem; color:var(--text-secondary);">${escapeHtml(item.date)} • ${escapeHtml(item.subtitle)}</div>
-                </div>
-                <strong style="font-size:0.85rem; color:${color}; font-variant-numeric:tabular-nums; white-space:nowrap;">
-                    ${sign}Rp ${item.amount.toLocaleString('id-ID')}
-                </strong>
-                ${editDeleteActions}
-            </div>
-        `;
+        let sign = '-', color = 'var(--semantic-red)';
+        if (item.type === 'masuk' || (item.type === 'hutang' && !item.isNegative)) { sign = '+'; color = 'var(--accent-primary)'; }
+        else if (item.type === 'transfer') { sign = '↔ '; color = 'var(--text-secondary)'; }
+        const bisaEdit = item.type === 'keluar' || item.type === 'masuk';
+        const tag = bisaEdit ? 'button' : 'div';
+        return `${judul}
+            <${tag} class="tx-row-item${bisaEdit ? ' tx-tap' : ''}"${bisaEdit ? ` type="button" ${item.type === 'masuk' ? 'data-inc-edit' : 'data-tx-edit'}="${escapeHtml(item.id)}"` : ''}>
+                <span style="min-width:0; flex:1;">
+                    <span style="display:block; font-size:0.85rem; font-weight:700;">${escapeHtml(item.title)}</span>
+                    <span style="display:block; font-size:0.74rem; color:var(--text-secondary);">${escapeHtml(item.subtitle)}</span>
+                </span>
+                <strong style="font-size:0.85rem; color:${color}; font-variant-numeric:tabular-nums; white-space:nowrap;">${sign}Rp\u00a0${item.amount.toLocaleString('id-ID')}</strong>
+            </${tag}>`;
     }).join('');
 }
 
@@ -793,16 +799,17 @@ async function eksporLaporan(format) {
 
     try {
         const userId = await getCurrentUserId();
-        let query = supabaseClient
-            .from('transactions')
-            .select('*')
-            .eq('user_id', userId)
-            .gte('transaction_date', startDate)
-            .lte('transaction_date', endDate)
-            .order('transaction_date', { ascending: true });
-
-        if (catFilter !== 'Semua') query = query.eq('category_id', catFilter);
-        const { data, error } = await query;
+        const { data, error } = await ambilSemua(() => {
+            let query = supabaseClient
+                .from('transactions')
+                .select('*')
+                .eq('user_id', userId)
+                .gte('transaction_date', startDate)
+                .lte('transaction_date', endDate)
+                .order('transaction_date', { ascending: true });
+            if (catFilter !== 'Semua') query = query.eq('category_id', catFilter);
+            return query;
+        });
         if (error) throw error;
 
         const rows = (data || []).map((t, idx) => [
@@ -833,7 +840,7 @@ async function eksporLaporan(format) {
             doc.autoTable({
                 startY: 22,
                 head: [['No', 'Tanggal', 'Kategori', 'Dompet', 'Catatan', 'Nominal']],
-                body: rows.map(r => [r[0], r[1], r[2], r[3], r[4], `Rp ${r[5].toLocaleString('id-ID')}`])
+                body: rows.map(r => [r[0], r[1], r[2], r[3], r[4], `Rp\u00a0${r[5].toLocaleString('id-ID')}`])
             });
             doc.save(`Dompt_Laporan_${startDate}_${endDate}.pdf`);
             showToast('File PDF berhasil diunduh.', 'success');
@@ -978,7 +985,7 @@ function bindEvents() {
 
         if (mapDompet[assetId] && amount > mapDompet[assetId].balance) {
             return showToast(
-                `Saldo dompet "${mapDompet[assetId].name}" tidak cukup (tersedia Rp ${mapDompet[assetId].balance.toLocaleString('id-ID')}).`,
+                `Saldo dompet "${mapDompet[assetId].name}" tidak cukup (tersedia Rp\u00a0${mapDompet[assetId].balance.toLocaleString('id-ID')}).`,
                 'error'
             );
         }
@@ -1003,7 +1010,7 @@ function bindEvents() {
                 document.getElementById('nominal').value = '';
                 document.getElementById('catatan').value = '';
                 document.getElementById('modalCatatTransaksi').style.display = 'none';
-                showToast(`Pengeluaran Rp ${amount.toLocaleString('id-ID')} tersimpan!`, 'success');
+                showToast(`Pengeluaran Rp\u00a0${amount.toLocaleString('id-ID')} tersimpan!`, 'success');
                 await syncSemuaTampilan();
             } catch (err) {
                 showToast('Gagal menyimpan: ' + err.message, 'error');
@@ -1043,7 +1050,7 @@ function bindEvents() {
                 document.getElementById('incomeNominal').value = '';
                 document.getElementById('incomeCatatan').value = '';
                 document.getElementById('modalCatatTransaksi').style.display = 'none';
-                showToast(`Pemasukan Rp ${amount.toLocaleString('id-ID')} tersimpan!`, 'success');
+                showToast(`Pemasukan Rp\u00a0${amount.toLocaleString('id-ID')} tersimpan!`, 'success');
                 await syncSemuaTampilan();
             } catch (err) {
                 showToast('Gagal menyimpan pemasukan: ' + err.message, 'error');
@@ -1094,6 +1101,59 @@ function bindEvents() {
         }
     });
 
+    const $inc = (n) => document.getElementById('editInc' + n);
+    const tutupInc = () => { document.getElementById('modalEditPemasukan').style.display = 'none'; };
+    document.getElementById('btnBatalEditInc').addEventListener('click', tutupInc);
+    document.getElementById('listRiwayatContainer').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-inc-edit]');
+        const t = btn && cachedCombinedHistory.find(i => i.type === 'masuk' && String(i.id) === btn.dataset.incEdit)?.raw;
+        if (!t) return;
+        $inc('Dompet').innerHTML = document.getElementById('editTxDompet').innerHTML;
+        $inc('Id').value = t.id;
+        $inc('Nominal').value = safeFloat(t.amount).toLocaleString('id-ID');
+        $inc('Sumber').value = t.pocket_name || '';
+        $inc('Tanggal').value = String(t.income_date).slice(0, 10);
+        $inc('Dompet').value = t.asset_id || '';
+        $inc('Catatan').value = t.notes || '';
+        document.getElementById('modalEditPemasukan').style.display = 'flex';
+    });
+    async function kirimInc(nama, isi, pesan) {
+        await runWithLock('edit-inc', document.getElementById('btnSubmitEditInc'), async () => {
+            const { error } = await supabaseClient.rpc(nama, isi);
+            if (error) return showToast(error.message, 'error');
+            tutupInc();
+            showToast(pesan, 'success');
+            await syncSemuaTampilan();
+        });
+    }
+    document.getElementById('formEditPemasukan').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const amount = safeFloat($inc('Nominal').value);
+        if (amount <= 0) return showToast('Nominal harus lebih dari 0.', 'warning');
+        const lama = cachedCombinedHistory.find(i => i.type === 'masuk' && String(i.id) === $inc('Id').value)?.raw;
+        if (!$inc('Dompet').value && lama?.asset_id) return showToast('Pilih dompet tujuan.', 'warning');
+        await kirimInc('rpc_update_income', {
+            p_income_id: $inc('Id').value, p_amount: amount, p_pocket_name: $inc('Sumber').value.trim() || 'Pemasukan',
+            p_income_date: $inc('Tanggal').value, p_asset_id: $inc('Dompet').value || null, p_notes: $inc('Catatan').value.trim()
+        }, 'Perubahan disimpan.');
+    });
+    document.getElementById('btnHapusInc').addEventListener('click', async () => {
+        if (!await showConfirmDialog('Hapus pemasukan ini? Saldo dompet akan dikurangi.', 'Hapus Pemasukan', 'Hapus')) return;
+        await kirimInc('rpc_delete_income', { p_income_id: $inc('Id').value }, 'Pemasukan dihapus.');
+    });
+
+    document.getElementById('btnHapusDariEdit')?.addEventListener('click', async (e) => {
+        const txId = document.getElementById('editTxId').value;
+        if (!await showConfirmDialog('Hapus transaksi ini dan kembalikan saldo dompet?', 'Hapus Transaksi', 'Hapus')) return;
+        await runWithLock(`del-tx-${txId}`, e.currentTarget || null, async () => {
+            const { error } = await supabaseClient.rpc('rpc_delete_expense', { p_tx_id: txId });
+            if (error) return showToast('Gagal menghapus: ' + error.message, 'error');
+            document.getElementById('modalEditTransaksi').style.display = 'none';
+            showToast('Transaksi dihapus.', 'success');
+            await syncSemuaTampilan();
+        });
+    });
+
     document.getElementById('btnBatalEditTx')?.addEventListener('click', () => {
         document.getElementById('modalEditTransaksi').style.display = 'none';
     });
@@ -1109,7 +1169,9 @@ function bindEvents() {
         const notes = document.getElementById('editTxCatatan').value.trim();
 
         if (!amount || amount <= 0) return showToast('Nominal tidak boleh nol.', 'warning');
-        if (!assetId) return showToast('Pilih dompet sumber pengeluaran.', 'warning');
+        const asal = cachedCombinedHistory.find(i => i.type === 'keluar' && String(i.id) === txId)?.raw;
+        // transaksi lama tanpa dompet boleh tetap tanpa dompet
+        if (!assetId && asal?.asset_id) return showToast('Pilih dompet sumber pengeluaran.', 'warning');
         if (!categoryId) return showToast('Pilih kategori pengeluaran.', 'warning');
 
         await runWithLock('edit-tx', submitBtn, async () => {

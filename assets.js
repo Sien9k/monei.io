@@ -28,7 +28,12 @@ function tambahBulan(str, n) {
     return fmtTanggal(new Date(y, m - 1 + n, Math.min(d, last)));
 }
 function selisihHari(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 86400000); }
-function rupiah(n) { return `Rp ${Math.round(n).toLocaleString('id-ID')}`; }
+function tglPendek(s) {
+    const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);
+    const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    return y ? `${d} ${bulan[m - 1]}` : '';
+}
+function rupiah(n) { return `Rp\u00a0${Math.round(n).toLocaleString('id-ID')}`; }
 
 const isAset = (p) => p?.grup === 'aset';
 
@@ -43,22 +48,26 @@ window.getEffectiveAssetBalance = getEffectiveAssetBalance;
 function getCachedPockets() { return cachedAssetsList; }
 window.getCachedPockets = getCachedPockets;
 
-// Budget aktif: hanya dompet, dan hari ini masih di dalam periodenya
+// Dompet punya budget bila periodenya (mulai & akhir) diisi. Nominal budget tidak disimpan.
+const punyaBudget = (p) => !isAset(p) && !!(p?.bud_start && p?.bud_end);
+window.punyaBudget = punyaBudget;
+
+// Budget aktif: sisa = saldo dompet; total = sisa + terpakai.
+// Uang masuk menambah saldo, jadi budget otomatis ikut naik sampai periode berakhir.
 function infoBudget(p, txs) {
-    const amount = safeFloat(p.bud_amount);
     const today = getTanggalHariIni();
     const start = String(p.bud_start || '').slice(0, 10);
     const end = String(p.bud_end || '').slice(0, 10);
-    if (isAset(p) || amount <= 0 || !start || !end || today < start || today > end) return null;
+    if (!punyaBudget(p) || today < start || today > end) return null;
     const spent = txs
         .filter(t => String(t.asset_id) === String(p.id))
         .filter(t => { const d = String(t.transaction_date).slice(0, 10); return d >= start && d <= end; })
         .reduce((s, t) => s + safeFloat(t.amount), 0);
-    const remaining = Math.max(0, amount - spent);
+    const remaining = Math.max(0, getEffectiveAssetBalance(p));
     return {
-        amount, spent, remaining, start, end,
+        amount: remaining + spent, spent, remaining, start, end,
         daysLeft: selisihHari(today, end) + 1,
-        reserved: Math.min(remaining, Math.max(0, getEffectiveAssetBalance(p)))
+        reserved: remaining
     };
 }
 window.infoBudget = infoBudget;
@@ -103,9 +112,9 @@ function cardHtml(p) {
     const goal = safeFloat(p.goal_amount);
     let footer = '';
     if (b) {
-        const pct = Math.round((b.remaining / b.amount) * 100);
+        const pct = b.amount > 0 ? Math.round((b.remaining / b.amount) * 100) : 0;
         footer = `<div class="asset-progress-track"><div class="asset-progress-fill" style="width:${pct}%;"></div></div>
-                  <div class="asset-pocket-meta-row"><span>Budget sisa ${pct}%</span><span>s/d ${b.end.slice(5)}</span></div>`;
+                  <div class="asset-pocket-meta-row"><span>Budget sisa ${pct}%</span><span>s/d ${tglPendek(b.end)}</span></div>`;
     } else if (goal > 0) {
         const pct = Math.min(100, Math.max(0, Math.round((bal / goal) * 100)));
         footer = `<div class="asset-progress-track"><div class="asset-progress-fill" style="width:${pct}%;"></div></div>
@@ -198,11 +207,11 @@ async function muatDaftarAset() {
         cachedTransfersList = trfRes.data || [];
         cachedFixedAssetsList = fixedRes.data || [];
 
-        const starts = cachedAssetsList.filter(p => safeFloat(p.bud_amount) > 0 && p.bud_start).map(p => String(p.bud_start).slice(0, 10)).sort();
+        const starts = cachedAssetsList.filter(punyaBudget).map(p => String(p.bud_start).slice(0, 10)).sort();
         cachedBudgetTxs = [];
         if (starts.length) {
-            const { data, error } = await supabaseClient.from('transactions')
-                .select('asset_id, amount, transaction_date').eq('user_id', userId).gte('transaction_date', starts[0]);
+            const { data, error } = await ambilSemua(() => supabaseClient.from('transactions')
+                .select('asset_id, amount, transaction_date').eq('user_id', userId).gte('transaction_date', starts[0]));
             if (error) throw error;
             cachedBudgetTxs = data || [];
         }
@@ -233,7 +242,7 @@ function renderRiwayatTransfer() {
         <div class="mini-row">
             <div>
                 <div style="font-size:0.8125rem; font-weight:700;">${nama(tr.from_asset_id, 'Asal')} &rarr; ${nama(tr.to_asset_id, 'Tujuan')}</div>
-                <div style="font-size:0.75rem; color:var(--text-secondary);">${String(tr.transfer_date).substring(0, 10)}</div>
+                <div style="font-size:0.75rem; color:var(--text-secondary);">${tglPendek(tr.transfer_date)}</div>
             </div>
             <strong style="font-size:0.8125rem;">${rupiah(safeFloat(tr.amount))}</strong>
         </div>`).join('')
@@ -289,31 +298,29 @@ function hitungAkhirBudget() {
     if (val === 'custom') end = document.getElementById('budgetEndDate').value;
     else if (val.endsWith('d')) end = tambahHari(today, parseInt(val, 10) - 1);
     else end = tambahHari(tambahBulan(today, parseInt(val, 10)), -1);
-    document.getElementById('budgetEndPreview').textContent = `Berlaku sampai: ${end || "-"}`;
+    document.getElementById('budgetEndPreview').textContent = `Berlaku sampai: ${end ? tglPendek(end) : "-"}`;
     return end;
 }
 
 function isiFormBudget() {
     const p = cachedAssetsList.find(i => String(i.id) === document.getElementById('budgetPocketSelect').value);
     const b = p ? infoBudget(p, cachedBudgetTxs) : null;
-    document.getElementById('budgetAmount').value = b ? Math.round(b.amount).toLocaleString('id-ID') : '';
+    document.getElementById('budgetAmount').value = '';
     document.getElementById('budgetDuration').value = b ? 'custom' : '1';
     document.getElementById('budgetEndDate').value = b ? b.end : '';
     document.getElementById('btnHapusBudget').style.display = b ? '' : 'none';
     document.getElementById('budgetSource').innerHTML = '<option value="">Saldo dompet ini</option>' + cachedAssetsList
         .filter(a => !isAset(a) && String(a.id) !== String(p?.id))
         .map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${rupiah(getEffectiveAssetBalance(a))})</option>`).join('');
-    document.getElementById('labelBudgetAmount').textContent = 'Nominal Budget (Rp)';
+    document.getElementById('labelBudgetAmount').textContent = 'Tambah dana dari dompet lain (Rp, opsional)';
     hitungAkhirBudget();
 }
 
-// Dengan sumber dana: nominal ditransfer lalu DITAMBAHKAN ke budget yang aktif
+// Dengan sumber dana: nominal dipindahkan ke dompet ini, saldo naik, budget ikut naik
 function gantiSumberBudget() {
     const isi = !!document.getElementById('budgetSource').value;
-    const p = cachedAssetsList.find(i => String(i.id) === document.getElementById('budgetPocketSelect').value);
-    const b = p ? infoBudget(p, cachedBudgetTxs) : null;
-    document.getElementById('labelBudgetAmount').textContent = isi ? 'Nominal Isi (Rp)' : 'Nominal Budget (Rp)';
-    document.getElementById('budgetAmount').value = !isi && b ? Math.round(b.amount).toLocaleString('id-ID') : '';
+    document.getElementById('labelBudgetAmount').textContent = isi ? 'Nominal dipindahkan (Rp)' : 'Tambah dana dari dompet lain (Rp, opsional)';
+    if (!isi) document.getElementById('budgetAmount').value = '';
 }
 
 async function bukaModalIsiBudget(pocketId = '') {
@@ -330,10 +337,14 @@ window.bukaModalIsiBudget = bukaModalIsiBudget;
 async function simpanBudget(id, payload, pesan) {
     const userId = await getCurrentUserId();
     const { error } = await supabaseClient.from('assets').update(payload).eq('id', id).eq('user_id', userId);
-    if (error) return showToast('Gagal menyimpan budget: ' + error.message, 'error');
+    if (error) {
+        showToast('Gagal menyimpan budget: ' + error.message, 'error');
+        return false;
+    }
     document.getElementById('modalIsiBudget').style.display = 'none';
     showToast(pesan, 'success');
     await syncSemuaTampilan();
+    return true;
 }
 
 // ---------------- Detail (muncul saat kartu diklik) ----------------
@@ -349,12 +360,11 @@ function bukaDetail(type, id) {
     document.getElementById('detailTitle').textContent = item.name;
     let html = `<div class="detail-head">${visualHtml(item, pocket ? 'fa-wallet' : 'fa-box-open')}<strong>${rupiah(value)}</strong></div>`;
     if (b) {
-        html += `<div class="detail-line"><span>Budget</span><b>${rupiah(b.amount)}</b></div>
+        html += `<div class="detail-line"><span>Total budget (sisa + terpakai)</span><b>${rupiah(b.amount)}</b></div>
                  <div class="detail-line"><span>Terpakai</span><b>${rupiah(b.spent)}</b></div>
                  <div class="detail-line"><span>Sisa budget</span><b>${rupiah(b.remaining)}</b></div>
-                 <div class="detail-line"><span>Berlaku sampai</span><b>${b.end} (${b.daysLeft} hari)</b></div>`;
+                 <div class="detail-line"><span>Berlaku sampai</span><b>${tglPendek(b.end)} (${b.daysLeft} hari)</b></div>`;
     }
-    if (pocket && !isAset(item)) html += `<div class="detail-line"><span>Saldo bebas</span><b>${rupiah(value - (b?.reserved || 0))}</b></div>`;
     if (!pocket && item.notes) html += `<div class="detail-line"><span>Catatan</span><b>${escapeHtml(item.notes)}</b></div>`;
     document.getElementById('detailBody').innerHTML = html;
 
@@ -513,17 +523,14 @@ function initAssetEvents() {
         const end = hitungAkhirBudget();
         const today = getTanggalHariIni();
         if (!p) return showToast('Pilih dompet.', 'warning');
-        if (amount <= 0) return showToast('Nominal budget harus lebih dari 0.', 'warning');
         if (!end || end < today) return showToast('Pilih tanggal akhir mulai hari ini.', 'warning');
         const b = infoBudget(p, cachedBudgetTxs);
         // mengubah budget yang masih aktif tidak mengulang hitungan pemakaian
         const start = b ? b.start : today;
         const sumber = cachedAssetsList.find(i => String(i.id) === $('budgetSource').value);
-        const total = sumber ? (b ? b.amount : 0) + amount : amount;
-        const sisaBaru = total - (b ? b.spent : 0);
-        const saldoNanti = getEffectiveAssetBalance(p) + (sumber ? amount : 0);
+        if (sumber && amount <= 0) return showToast('Isi nominal yang dipindahkan.', 'warning');
+        if (!sumber && amount > 0) return showToast('Pilih dompet sumber dana, atau kosongkan nominal.', 'warning');
         if (sumber && amount > getEffectiveAssetBalance(sumber)) return showToast('Saldo sumber dana tidak cukup.', 'warning');
-        if (sisaBaru > saldoNanti) return showToast('Sisa budget melebihi saldo dompet.', 'warning');
         await runWithLock('budget', $('btnSubmitFillBudget'), async () => {
             if (sumber) {
                 const key = getStickyRequestKey('fill', `${sumber.id}|${id}|${amount}|${end}`);
@@ -532,9 +539,10 @@ function initAssetEvents() {
                     p_transfer_date: today, p_notes: 'Isi budget', p_request_key: key
                 });
                 if (error) return showToast('Gagal memindahkan dana: ' + error.message, 'error');
-                clearStickyRequestKey('fill');
             }
-            await simpanBudget(id, { bud_amount: total, bud_start: start, bud_end: end }, 'Budget disimpan.');
+            // key baru dihapus setelah budget tersimpan, agar coba ulang tidak memindahkan dana lagi
+            const ok = await simpanBudget(id, { bud_amount: 0, bud_start: start, bud_end: end }, 'Budget disimpan. Uang masuk akan menambah budget otomatis.');
+            if (ok) clearStickyRequestKey('fill');
         });
     });
     $('btnHapusBudget').addEventListener('click', async () => {

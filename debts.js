@@ -40,7 +40,7 @@ function jadwalCicilan(d) {
 }
 
 const namaBulan = (ym) => ym ? new Date(`${ym}-01T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) : 'Tanpa tanggal';
-const rpHutang = (n) => `Rp ${n.toLocaleString('id-ID')}`;
+const rpHutang = (n) => `Rp\u00a0${n.toLocaleString('id-ID')}`;
 
 // Tagihan per bulan untuk sekumpulan hutang
 function jadwalGabungan(list) {
@@ -59,7 +59,7 @@ async function simpanHutang(prefix, form) {
     const tenor = parseInt(val('Tenor'), 10);
     const mulai = val('Start');
     if (!platform || !name) return showToast('Platform dan keterangan wajib diisi.', 'warning');
-    if (total <= 0) return showToast('Nominal harus lebih dari Rp 0.', 'warning');
+    if (total <= 0) return showToast('Nominal harus lebih dari Rp\u00a00.', 'warning');
     if (!(tenor >= 1 && tenor <= 360) || !mulai) return showToast('Isi tempo (1-360 bulan) dan tanggal mulai.', 'warning');
 
     await runWithLock('create-debt', form.querySelector('[type="submit"]'), async () => {
@@ -92,8 +92,8 @@ function renderDebtSummary() {
         .filter(d => d.direction === 'piutang' && safeFloat(d.remaining) > 0)
         .reduce((s, d) => s + safeFloat(d.remaining), 0);
 
-    if (totalHutangEl) totalHutangEl.textContent = `Rp ${totalHutang.toLocaleString('id-ID')}`;
-    if (totalPiutangEl) totalPiutangEl.textContent = `Rp ${totalPiutang.toLocaleString('id-ID')}`;
+    if (totalHutangEl) totalHutangEl.textContent = `Rp\u00a0${totalHutang.toLocaleString('id-ID')}`;
+    if (totalPiutangEl) totalPiutangEl.textContent = `Rp\u00a0${totalPiutang.toLocaleString('id-ID')}`;
 }
 
 function renderListDebts() {
@@ -145,7 +145,7 @@ function renderListDebts() {
                 <div class="debt-item">
                     <div style="min-width:0; flex:1;">
                         <div style="font-size:0.8125rem; font-weight:700;">${escapeHtml(d.name)}</div>
-                        <div class="asset-pocket-note">Sisa ${rpHutang(safeFloat(d.remaining))} dari ${rpHutang(safeFloat(d.total))}${d.tenor_bulan ? ` • ${d.tenor_bulan} bln` : ''}${tempo ? ` • tempo ${tempo}` : ''}</div>
+                        <div class="asset-pocket-note">Sisa ${rpHutang(safeFloat(d.remaining))} dari ${rpHutang(safeFloat(d.total))}${d.tenor_bulan ? ` • ${d.tenor_bulan} bln` : ''}${tempo ? ` • tempo ${tglPendek(tempo)}` : ''}</div>
                     </div>
                     ${lunasView ? '' : `<button type="button" class="btn-ghost" data-debt-action="pay" data-id="${escapeHtml(d.id)}">${g.isHutang ? 'Bayar' : 'Terima'}</button>`}
                     <button type="button" class="btn-ghost btn-danger-soft asset-icon-btn" data-debt-action="delete" data-id="${escapeHtml(d.id)}" data-name="${escapeHtml(d.name)}" title="Hapus"><i class="fa-solid fa-trash"></i></button>
@@ -194,10 +194,10 @@ function renderRiwayatPembayaranHutang() {
             <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:12px; background:var(--surface-muted);">
                 <div>
                     <div style="font-size:0.8125rem; font-weight:700;">${debtName}</div>
-                    <div style="font-size:0.75rem; color:var(--text-secondary);">${pocketName} • ${String(pay.paid_on).substring(0, 10)}</div>
+                    <div style="font-size:0.75rem; color:var(--text-secondary);">${pocketName} • ${tglPendek(pay.paid_on)}</div>
                 </div>
                 <strong style="font-size:0.8125rem; color:${isHutang ? 'var(--semantic-red)' : 'var(--accent-primary)'};">
-                    ${isHutang ? '-' : '+'}Rp ${safeFloat(pay.amount).toLocaleString('id-ID')}
+                    ${isHutang ? '-' : '+'}Rp\u00a0${safeFloat(pay.amount).toLocaleString('id-ID')}
                 </strong>
             </div>
         `;
@@ -218,13 +218,13 @@ function bukaModalPayDebt(debtId) {
     document.getElementById('payDebtAssetLabel').textContent = isHutang
         ? 'Ambil Dana Dari Dompet'
         : 'Masukkan Dana Ke Dompet';
-    document.getElementById('payDebtRemainingHint').textContent = `Sisa saat ini: Rp ${safeFloat(debt.remaining).toLocaleString('id-ID')}`;
+    document.getElementById('payDebtRemainingHint').textContent = `Sisa saat ini: Rp\u00a0${safeFloat(debt.remaining).toLocaleString('id-ID')}`;
 
     const pockets = typeof window.getCachedPockets === 'function' ? window.getCachedPockets() : [];
     let html = '<option value="">-- Pilih Dompet --</option>';
     pockets.filter(p => p.grup !== 'aset').forEach(p => {
         const bal = typeof window.getEffectiveAssetBalance === 'function' ? window.getEffectiveAssetBalance(p) : safeFloat(p.balance);
-        html += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (Rp ${bal.toLocaleString('id-ID')})</option>`;
+        html += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (Rp\u00a0${bal.toLocaleString('id-ID')})</option>`;
     });
     pocketSel.innerHTML = html;
 
@@ -247,6 +247,8 @@ async function muatDataHutang() {
         cachedDebtsList = debtsRes.data || [];
         cachedDebtPaymentsList = payRes.data || [];
 
+        document.getElementById('daftarPlatform').innerHTML = [...new Set(cachedDebtsList.map(d => d.platform).filter(Boolean))]
+            .map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
         renderListDebts();
         renderRiwayatPembayaranHutang();
     } catch (err) {
@@ -320,7 +322,7 @@ function initDebtEvents() {
         if (!debt) return showToast('Data tidak ditemukan.', 'error');
         if (!assetId) return showToast('Pilih dompet terlebih dahulu.', 'warning');
         if (amount <= 0 || amount > safeFloat(debt.remaining)) {
-            return showToast(`Nominal harus antara Rp 1 s/d Rp ${safeFloat(debt.remaining).toLocaleString('id-ID')}.`, 'warning');
+            return showToast(`Nominal harus antara Rp\u00a01 s/d Rp\u00a0${safeFloat(debt.remaining).toLocaleString('id-ID')}.`, 'warning');
         }
 
         const sig = `${debtId}|${assetId}|${amount}|${debt.remaining}`;
@@ -341,8 +343,8 @@ function initDebtEvents() {
                 document.getElementById('modalPayDebt').style.display = 'none';
                 showToast(
                     debt.direction === 'hutang'
-                        ? `Pembayaran hutang Rp ${amount.toLocaleString('id-ID')} berhasil!`
-                        : `Penerimaan piutang Rp ${amount.toLocaleString('id-ID')} berhasil!`,
+                        ? `Pembayaran hutang Rp\u00a0${amount.toLocaleString('id-ID')} berhasil!`
+                        : `Penerimaan piutang Rp\u00a0${amount.toLocaleString('id-ID')} berhasil!`,
                     'success'
                 );
 

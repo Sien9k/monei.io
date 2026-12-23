@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Dompt — Kelola Budget, Dompet & Keuangan</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="icon" type="image/png" href="icon-192.png">
+    <link rel="icon" type="image/png" href="icon-192.png?v=6">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -217,6 +217,7 @@
                 <button type="button" id="btnTutupModalIsiBudget" class="btn-ghost">Tutup</button>
             </div>
             <form id="formIsiBudget">
+                <p style="font-size:0.78rem; color:var(--text-secondary); margin:0 0 12px;">Budget mengikuti saldo dompet. Pilih sampai kapan berlaku; uang masuk ke dompet ini otomatis menambah budget.</p>
                 <div class="field">
                     <label for="budgetPocketSelect">Dompet</label>
                     <select id="budgetPocketSelect" class="input-clean" required></select>
@@ -226,8 +227,8 @@
                     <select id="budgetSource" class="input-clean"></select>
                 </div>
                 <div class="field">
-                    <label for="budgetAmount" id="labelBudgetAmount">Nominal Budget (Rp)</label>
-                    <input type="text" id="budgetAmount" class="input-clean input-nominal calc-input" inputmode="decimal" placeholder="0" required>
+                    <label for="budgetAmount" id="labelBudgetAmount">Tambah dana dari dompet lain (Rp, opsional)</label>
+                    <input type="text" id="budgetAmount" class="input-clean input-nominal calc-input" inputmode="decimal" placeholder="0">
                 </div>
                 <div class="field">
                     <label for="budgetDuration">Batas Waktu</label>
@@ -424,6 +425,24 @@
         </div>
     </div>
 
+    <div id="modalEditPemasukan" class="jago-modal-backdrop">
+        <div class="jago-modal-sheet">
+            <div class="section-title"><span>Edit Pemasukan</span><button type="button" id="btnBatalEditInc" class="btn-ghost">Tutup</button></div>
+            <form id="formEditPemasukan">
+                <input type="hidden" id="editIncId">
+                <div class="field"><label for="editIncNominal">Nominal (Rp)</label><input type="text" id="editIncNominal" class="input-clean input-nominal calc-input" inputmode="decimal" required></div>
+                <div class="grid-2">
+                    <div class="field"><label for="editIncSumber">Sumber / Pos</label><input type="text" id="editIncSumber" class="input-clean" required></div>
+                    <div class="field"><label for="editIncTanggal">Tanggal</label><input type="date" id="editIncTanggal" class="input-clean" required></div>
+                </div>
+                <div class="field"><label for="editIncDompet">Dompet Tujuan</label><select id="editIncDompet" class="input-clean"></select></div>
+                <div class="field"><label for="editIncCatatan">Catatan</label><input type="text" id="editIncCatatan" class="input-clean"></div>
+                <button type="submit" id="btnSubmitEditInc" class="btn-primary">Simpan Perubahan</button>
+                <button type="button" id="btnHapusInc" class="btn-ghost btn-danger-soft" style="width:100%; margin-top:8px;">Hapus Pemasukan</button>
+            </form>
+        </div>
+    </div>
+
     <!-- MODAL EDIT PENGELUARAN -->
     <div id="modalEditTransaksi" class="jago-modal-backdrop">
         <div class="jago-modal-sheet">
@@ -456,6 +475,7 @@
                     <input type="text" id="editTxCatatan" class="input-clean" placeholder="Keterangan pengeluaran...">
                 </div>
                 <button type="submit" id="btnSubmitEditTx" class="btn-primary">Simpan Perubahan</button>
+                <button type="button" id="btnHapusDariEdit" class="btn-ghost btn-danger-soft" style="width:100%; margin-top:8px;">Hapus Transaksi</button>
             </form>
         </div>
     </div>
@@ -847,9 +867,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
     <!-- Modul Aplikasi Terpisah -->
-    <script src="icons.js?v=4"></script>
-    <script src="assets.js?v=4"></script>
-    <script src="debts.js?v=4"></script>
-    <script src="app.js?v=4"></script>
+    <script src="icons.js?v=6"></script>
+    <script src="assets.js?v=6"></script>
+    <script src="debts.js?v=6"></script>
+    <script src="app.js?v=6"></script>
 </body>
 </html>
